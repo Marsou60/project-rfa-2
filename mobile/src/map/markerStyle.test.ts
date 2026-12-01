@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  COMMERCIAL_COLORS,
   DOT_MAX,
   DOT_MIN,
   PLATFORM_COLORS,
   caExtent,
   clusterPreview,
+  NAMED_COMMERCIAL_COLORS,
   commercialPalette,
   contractTierLabel,
   legendEntries,
@@ -83,16 +83,60 @@ test('la couleur commercial ne dépend pas de l ordre des points', () => {
   assert.equal(forward.get('Camille Martin'), backward.get('Camille Martin'));
   assert.equal(forward.get('Inès Morel'), backward.get('Inès Morel'));
   assert.equal(forward.get('Non renseigné'), backward.get('Non renseigné'));
-  assert.notEqual(forward.get('Camille Martin'), forward.get('Inès Morel'));
-  assert.equal(forward.get('Camille Martin'), COMMERCIAL_COLORS[0]);
+  assert.equal(forward.get('Camille Martin'), commercialPalette(['Camille Martin']).get('Camille Martin'));
+
+  const withTeam = commercialPalette(['Mehdi Charrouti', 'Rayane', ...names]);
+  assert.equal(withTeam.get('Camille Martin'), forward.get('Camille Martin'));
+  assert.equal(withTeam.get('Inès Morel'), forward.get('Inès Morel'));
+  assert.equal(withTeam.get('Mehdi Charrouti'), commercialPalette(['Mehdi Charrouti']).get('Mehdi Charrouti'));
 
   const points = names.map((commercial) => ({ commercial, plateformes: ['ACR'] }));
-  const legend = legendEntries(points, 'commercial').map((entry) => entry.label);
-  assert.deepEqual(legend, ['Camille Martin', 'Inès Morel', 'Non renseigné']);
+  const legend = legendEntries(points, 'commercial', withTeam);
+  assert.deepEqual(legend.map((entry) => entry.label), ['Camille Martin', 'Inès Morel', 'Non renseigné']);
+  legend.forEach((entry) => {
+    assert.equal(entry.color, withTeam.get(entry.label));
+    assert.equal(entry.color, pointColor({ commercial: entry.label }, 'commercial', withTeam));
+  });
   assert.deepEqual(
     legendEntries(points, 'plateforme').map((entry) => entry.label),
     ['ACR'],
   );
+});
+
+test('les cinq commerciaux ont des couleurs fixes, distinctes et stables', () => {
+  const assigned = Object.values(NAMED_COMMERCIAL_COLORS);
+  assert.equal(new Set(assigned).size, 5);
+  assert.equal(assigned.includes('#64748B'), false);
+
+  const variants: Record<string, string[]> = {
+    Rayane: ['Rayane', 'RAYANE', 'rayane'],
+    'Ryhan Julien': ['Ryhan Julien', 'RYHAN JULIEN', 'ryhan-julien'],
+    'Mehdi Charrouti': ['Mehdi Charrouti', 'MEHDI CHARROUTI', 'mehdi  charrouti'],
+    'El Mehdi': ['El Mehdi', 'El mehdi', 'EL MEHDI', 'El-Mehdi', 'Él Mehdi'],
+    Vanessa: ['Vanessa', 'VANESSA', 'vanessa'],
+  };
+  Object.entries(variants).forEach(([canon, forms]) => {
+    const color = NAMED_COMMERCIAL_COLORS[canon];
+    forms.forEach((form) => {
+      assert.equal(commercialPalette([form]).get(form), color, form);
+    });
+  });
+  assert.notEqual(
+    commercialPalette(['El mehdi']).get('El mehdi'),
+    commercialPalette(['Mehdi Charrouti']).get('Mehdi Charrouti'),
+  );
+
+  const names = ['RAYANE', 'El mehdi', 'Ryhan Julien', 'Mehdi Charrouti', 'VANESSA', 'Inès Morel'];
+  const palette = commercialPalette(names);
+  const again = commercialPalette([...names].reverse());
+  names.forEach((name) => assert.equal(again.get(name), palette.get(name)));
+  assert.equal(assigned.includes(palette.get('Inès Morel') || ''), false);
+
+  const points = names.map((commercial) => ({ commercial }));
+  legendEntries(points, 'commercial', palette).forEach((entry) => {
+    assert.equal(entry.color, palette.get(entry.label));
+    assert.equal(entry.color, pointColor({ commercial: entry.label }, 'commercial', palette));
+  });
 });
 
 test('la légende plateforme suit ACR, DCA, EXADIS, Alliance puis le reste', () => {

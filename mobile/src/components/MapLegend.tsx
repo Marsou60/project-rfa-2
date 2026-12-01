@@ -16,14 +16,15 @@ import { Icon } from './Icon';
 type Props = {
   points: MapPoint[];
   colorPoints?: StylePoint[];
+  palette?: Map<string, string>;
   mode: ColorMode;
   open: boolean;
   clustered?: boolean;
   onToggle: () => void;
 };
 
-export function MapLegend({ points, colorPoints, mode, open, clustered = false, onToggle }: Props) {
-  const entries = legendEntries(colorPoints || points, mode);
+export function MapLegend({ points, colorPoints, palette, mode, open, clustered = false, onToggle }: Props) {
+  const entries = legendEntries(colorPoints || points, mode, palette);
   const extent = caExtent(points.map((point) => point.ca));
   const samples = extent.max > extent.min
     ? [
