@@ -8,6 +8,17 @@ export type FitTarget = 'france' | 'points';
 
 export type PaintTarget = 'region' | 'department';
 
+/** Site logistique déjà coloré, prêt à dessiner. N'entre pas dans la palette des adhérents. */
+export type MapPlatformPin = {
+  id: string;
+  nom: string;
+  adresse: string;
+  note?: string | null;
+  lat: number;
+  lng: number;
+  color: string;
+};
+
 export type FranceMapProps = {
   points: MapPoint[];
   selectedCode?: string | null;
@@ -35,6 +46,8 @@ export type FranceMapProps = {
   fitTarget?: FitTarget;
   zoomRequest?: number;
   zoomCodes?: string[];
+  /** Triangles des plateformes logistiques. Indépendant des points et des régions. */
+  platforms?: MapPlatformPin[];
   dockBottom?: number;
   onLocateMessage?: (message: string | null) => void;
   onDepartmentMessage?: (message: string | null) => void;

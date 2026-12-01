@@ -8,6 +8,11 @@ import {
   legendEntries,
   markerDiameter,
 } from '../map/markerStyle';
+import {
+  SUPPLIER_PLATFORM_COLORS,
+  SUPPLIER_PLATFORM_ORDER,
+  SupplierId,
+} from '../map/supplierPlatforms';
 import { MapPoint } from '../map/types';
 import { colors } from '../theme';
 import { fmtEuro } from '../utils/format';
@@ -21,9 +26,24 @@ type Props = {
   open: boolean;
   clustered?: boolean;
   onToggle: () => void;
+  /** Visibilité des triangles logistiques, une entrée par fournisseur. */
+  platformsShown?: Partial<Record<SupplierId, boolean>>;
+  onTogglePlatform?: (id: SupplierId) => void;
+  onToggleAllPlatforms?: () => void;
 };
 
-export function MapLegend({ points, colorPoints, palette, mode, open, clustered = false, onToggle }: Props) {
+export function MapLegend({
+  points,
+  colorPoints,
+  palette,
+  mode,
+  open,
+  clustered = false,
+  onToggle,
+  platformsShown,
+  onTogglePlatform,
+  onToggleAllPlatforms,
+}: Props) {
   const entries = legendEntries(colorPoints || points, mode, palette);
   const extent = caExtent(points.map((point) => point.ca));
   const samples = extent.max > extent.min
@@ -36,6 +56,7 @@ export function MapLegend({ points, colorPoints, palette, mode, open, clustered 
         { label: fmtEuro(extent.max), px: markerDiameter(extent.max, extent) },
       ]
     : [{ label: extent.max > 0 ? fmtEuro(extent.max) : 'CA —', px: extent.max > 0 ? Math.round((DOT_MIN + 32) / 2) : DOT_MIN }];
+  const platformsOn = SUPPLIER_PLATFORM_ORDER.some((id) => platformsShown?.[id] !== false);
 
   return (
     <View style={styles.box}>
@@ -76,6 +97,38 @@ export function MapLegend({ points, colorPoints, palette, mode, open, clustered 
               ))}
             </View>
           ) : null}
+          <Pressable
+            style={styles.platformHead}
+            onPress={onToggleAllPlatforms}
+            disabled={!onToggleAllPlatforms}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: platformsOn }}
+            accessibilityLabel={platformsOn ? 'Masquer les plateformes' : 'Afficher les plateformes'}
+          >
+            <Text style={styles.platformTitle}>Plateformes</Text>
+          </Pressable>
+          <View style={styles.swatches}>
+            {SUPPLIER_PLATFORM_ORDER.map((id) => {
+              const active = platformsShown?.[id] !== false;
+              return (
+                <Pressable
+                  key={id}
+                  style={[styles.swatchRow, !active && styles.swatchOff]}
+                  onPress={() => onTogglePlatform?.(id)}
+                  disabled={!onTogglePlatform}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: active }}
+                  accessibilityLabel={`${id}, plateforme ${active ? 'affichée' : 'masquée'}`}
+                >
+                  <Text style={[styles.triangle, { color: SUPPLIER_PLATFORM_COLORS[id] }]} accessibilityElementsHidden>
+                    ▲
+                  </Text>
+                  <Text style={styles.label}>{id}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.note}>Triangle : site logistique. Nom et adresse au survol ou au clic.</Text>
         </View>
       ) : null}
     </View>
@@ -101,6 +154,10 @@ const styles = StyleSheet.create({
   swatchRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: '#fff' },
   label: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  platformHead: { minHeight: 28, justifyContent: 'center' },
+  platformTitle: { color: colors.white, fontWeight: '800', fontSize: 12 },
+  triangle: { fontSize: 14, lineHeight: 16, width: 14, textAlign: 'center' },
+  swatchOff: { opacity: 0.35 },
   note: { color: colors.muted, fontSize: 12 },
   sizes: { flexDirection: 'row', alignItems: 'flex-end', gap: 14 },
   sizeItem: { alignItems: 'center', gap: 4 },

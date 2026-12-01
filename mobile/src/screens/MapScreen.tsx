@@ -20,7 +20,7 @@ import { MapCompactCard } from '../components/MapCompactCard';
 import { MapDetailSheet } from '../components/MapDetailSheet';
 import { MapLegend } from '../components/MapLegend';
 import { RegionAssignSheet } from '../components/RegionAssignSheet';
-import { BasemapId, FitTarget } from '../map/chrome';
+import { BasemapId, FitTarget, MapPlatformPin } from '../map/chrome';
 import { DEMO_MAP } from '../map/demoData';
 import { mapDemoEnabled } from '../map/demoMode';
 import { activeMapFilterCount, filterPoints, supplierChoices } from '../map/filters';
@@ -33,6 +33,13 @@ import {
 import { METRO_REGIONS, assignmentChoices, payloadCommercials, type RegionAssignments, type RegionRef } from '../map/regions';
 import { browserAssignmentMemory } from '../map/regionMemory';
 import { loadRegionAssignments, saveRegionAssignments, type MapPaint } from '../map/regionStore';
+import {
+  SUPPLIER_PLATFORM_COLORS,
+  SUPPLIER_PLATFORM_ORDER,
+  SUPPLIER_PLATFORMS,
+  SupplierId,
+  platformAddressLine,
+} from '../map/supplierPlatforms';
 import { type DepartmentAssignments, type DepartmentRef } from '../map/departments';
 import { AdherentMapResponse, MapUnlocated, REASON_LABEL } from '../map/types';
 import { colors, spacing } from '../theme';
@@ -54,6 +61,13 @@ export function MapScreen() {
   const showMissing = couches.includes('sans-position');
   const fullscreen = couches.includes('plein-ecran');
   const [legendOpen, setLegendOpen] = useState(true);
+  const [platformsShown, setPlatformsShown] = useState<Record<SupplierId, boolean>>({
+    ACR: true,
+    Alliance: true,
+    DASIR: true,
+    Exadis: true,
+    DCA: true,
+  });
   const setCouches = (next: string[]) => writeCouches(navigation, couches, next);
   const viewLayers = (list: string[]) => list.filter((item) => item === 'plein-ecran');
   const [payload, setPayload] = useState<AdherentMapResponse | null>(mapDemoEnabled ? DEMO_MAP : null);
@@ -175,6 +189,34 @@ export function MapScreen() {
       .map((commercial) => ({ commercial, plateformes: [] as string[] }));
     return [...points, ...extra];
   }, [points, regionAssignments, departmentAssignments]);
+  const platformPins = useMemo<MapPlatformPin[]>(
+    () => SUPPLIER_PLATFORMS.filter((site) => platformsShown[site.fournisseur]).map((site) => ({
+      id: `${site.fournisseur}:${site.nom}`,
+      nom: site.nom,
+      adresse: platformAddressLine(site),
+      note: site.statut === 'confirmé' ? null : 'Adresse à confirmer',
+      lat: site.lat,
+      lng: site.lng,
+      color: SUPPLIER_PLATFORM_COLORS[site.fournisseur],
+    })),
+    [platformsShown],
+  );
+  const platformsOn = SUPPLIER_PLATFORM_ORDER.some((id) => platformsShown[id]);
+  const togglePlatform = (id: SupplierId) => {
+    setPlatformsShown((current) => ({ ...current, [id]: !current[id] }));
+  };
+  const toggleAllPlatforms = () => {
+    setPlatformsShown((current) => {
+      const show = !SUPPLIER_PLATFORM_ORDER.some((id) => current[id]);
+      return {
+        ACR: show,
+        Alliance: show,
+        DASIR: show,
+        Exadis: show,
+        DCA: show,
+      };
+    });
+  };
   const regionChoices = useMemo(
     () => assignmentChoices(
       [...teamCommercials, ...points.map((point) => point.commercial), ...Object.values(departmentAssignments)],
@@ -365,6 +407,7 @@ export function MapScreen() {
             fitTarget={fitTarget}
             zoomRequest={zoomRequest}
             zoomCodes={zoomCodes}
+            platforms={platformPins}
             dockBottom={dockBottom}
             onLocateMessage={setLocateMessage}
             onDepartmentMessage={setDeptMessage}
@@ -381,6 +424,9 @@ export function MapScreen() {
             open={legendOpen}
             clustered={clusterMarkers}
             onToggle={() => setLegendOpen((value) => !value)}
+            platformsShown={platformsShown}
+            onTogglePlatform={togglePlatform}
+            onToggleAllPlatforms={toggleAllPlatforms}
           />
         </View>
 
@@ -438,6 +484,12 @@ export function MapScreen() {
             label="Départements"
             active={showDepartments}
             onPress={() => setShowDepartments((value) => !value)}
+          />
+          <RoundTool
+            icon="triangle"
+            label={platformsOn ? 'Masquer les plateformes' : 'Afficher les plateformes'}
+            active={platformsOn}
+            onPress={toggleAllPlatforms}
           />
           <RoundTool
             icon={fullscreen ? 'contract' : 'expand'}

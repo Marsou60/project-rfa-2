@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { groupMapPoints } from '../map/cluster';
-import { FranceMapProps } from '../map/chrome';
+import { FranceMapProps, MapPlatformPin } from '../map/chrome';
 import {
   HIT_PX,
   caExtent,
@@ -12,9 +12,11 @@ import {
 } from '../map/markerStyle';
 import { featureDepartment, departmentPaint, departmentPathStyle } from '../map/departments';
 import { featureRegion, regionPathStyle } from '../map/regions';
+import { platformTriangleMarkup } from '../map/supplierPlatforms';
 import { MapPoint } from '../map/types';
 
 const FRANCE_BOUNDS: [[number, number], [number, number]] = [[41.2, -5.2], [51.15, 8.4]];
+const NO_PLATFORMS: MapPlatformPin[] = [];
 
 // Carto Positron renvoie désormais une tuile « API KEY REQUIRED ».
 // Esri Light/Dark Gray est le fond sobre gratuit équivalent, avec attribution.
@@ -140,6 +142,16 @@ function ensureMapStyles() {
     .leaflet-tooltip.adh-tip .adh-tip-name { display: block; font-weight: 800; font-size: 13px; }
     .leaflet-tooltip.adh-tip .adh-tip-who { display: block; margin-top: 2px; font-size: 12px; color: #cbd5e1; }
     .leaflet-tooltip-top.adh-tip::before { border-top-color: #0f1624; }
+    .leaflet-popup.adh-pop .leaflet-popup-content-wrapper {
+      background: #0f1624; color: #fff; border: 1px solid #334155; border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.35);
+    }
+    .leaflet-popup.adh-pop .leaflet-popup-content { margin: 8px 22px 8px 10px; line-height: 1.35; }
+    .leaflet-popup.adh-pop .adh-tip-name { display: block; font-weight: 800; font-size: 13px; }
+    .leaflet-popup.adh-pop .adh-tip-who { display: block; margin-top: 2px; font-size: 12px; color: #cbd5e1; }
+    .leaflet-popup.adh-pop .leaflet-popup-tip { background: #0f1624; }
+    .leaflet-popup.adh-pop a.leaflet-popup-close-button { color: #e2e8f0; }
+    .adh-platform { cursor: pointer; }
     .leaflet-regions-pane path { cursor: pointer; }
     .leaflet-bottom.leaflet-right { margin: 0 8px var(--adh-dock, 12px) 0 !important; }
     .leaflet-bottom.leaflet-left { margin: 0 0 var(--adh-dock, 12px) 8px !important; }
@@ -176,6 +188,7 @@ export function FranceMap({
   fitTarget = 'france',
   zoomRequest = 0,
   zoomCodes = [],
+  platforms = NO_PLATFORMS,
   dockBottom = 12,
   onLocateMessage,
   onDepartmentMessage,
@@ -188,6 +201,7 @@ export function FranceMap({
   const deptRef = useRef<any>(null);
   const regionsRef = useRef<any>(null);
   const userRef = useRef<any>(null);
+  const platformRef = useRef<any>(null);
   const onSelectRef = useRef(onSelect);
   const onBackgroundRef = useRef(onBackgroundPress);
   const onClusterRef = useRef(onCluster);
@@ -237,6 +251,10 @@ export function FranceMap({
         const pane = map.createPane('departments');
         pane.style.zIndex = '360';
       }
+      if (!map.getPane('platforms')) {
+        const pane = map.createPane('platforms');
+        pane.style.zIndex = '620';
+      }
       const kind = basemapRef.current === 'dark' ? 'dark' : 'light';
       host.classList.toggle('is-dark', kind === 'dark');
       tilesRef.current = L.tileLayer(TILES[kind], {
@@ -246,9 +264,10 @@ export function FranceMap({
       }).addTo(map);
       map.setView([46.6, 2.5], 5.5);
       groupRef.current = L.layerGroup().addTo(map);
+      platformRef.current = L.layerGroup().addTo(map);
       map.on('click', (event: any) => {
         const target = event?.originalEvent?.target as HTMLElement | undefined;
-        if (target?.closest?.('.leaflet-control, .adh-hit, .adh-bubble, .leaflet-interactive, .leaflet-marker-icon')) return;
+        if (target?.closest?.('.leaflet-control, .adh-hit, .adh-bubble, .leaflet-interactive, .leaflet-marker-icon, .leaflet-popup, .adh-platform')) return;
         onBackgroundRef.current?.();
       });
       mapRef.current = map;
@@ -276,6 +295,7 @@ export function FranceMap({
       map?.remove();
       mapRef.current = null;
       groupRef.current = null;
+      platformRef.current = null;
       tilesRef.current = null;
       deptRef.current = null;
       regionsRef.current = null;
@@ -396,6 +416,67 @@ export function FranceMap({
       host?.removeEventListener('adh-map-ready', bind);
     };
   }, [host, points, selectedCode, colorMode, clusterMarkers, paletteNames]);
+
+  useEffect(() => {
+    let cancel = false;
+    const apply = async () => {
+      const map = mapRef.current;
+      const group = platformRef.current;
+      if (!map || !group) return;
+      const leaflet = await import('leaflet');
+      if (cancel) return;
+      const L = leaflet.default;
+      if (!map.getPane('platforms')) {
+        const pane = map.createPane('platforms');
+        pane.style.zIndex = '620';
+      }
+      group.clearLayers();
+      const coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)')?.matches;
+      platforms.forEach((site) => {
+        const icon = L.divIcon({
+          className: 'leaflet-div-icon adh-icon',
+          iconSize: [20, 18],
+          iconAnchor: [10, 9],
+          html: platformTriangleMarkup(site.color, site.nom),
+        });
+        const marker = L.marker([site.lat, site.lng], {
+          icon,
+          pane: 'platforms',
+          bubblingMouseEvents: false,
+          keyboard: true,
+        });
+        const note = site.note ? `<span class="adh-tip-who">${esc(site.note)}</span>` : '';
+        const html = `<span class="adh-tip-name">${esc(site.nom)}</span><span class="adh-tip-who">${esc(site.adresse)}</span>${note}`;
+        if (!coarse) {
+          marker.bindTooltip(html, {
+            className: 'adh-tip',
+            direction: 'top',
+            offset: [0, -8],
+            opacity: 1,
+          });
+        }
+        marker.bindPopup(html, {
+          className: 'adh-pop',
+          closeButton: true,
+          autoPan: true,
+          offset: [0, -6],
+          maxWidth: 240,
+        });
+        marker.on('click', (event: any) => {
+          L.DomEvent.stop(event);
+          marker.closeTooltip();
+          marker.openPopup();
+        });
+        group.addLayer(marker);
+      });
+    };
+    if (mapRef.current && platformRef.current) apply();
+    else if (host) host.addEventListener('adh-map-ready', apply);
+    return () => {
+      cancel = true;
+      host?.removeEventListener('adh-map-ready', apply);
+    };
+  }, [host, platforms]);
 
   useEffect(() => {
     let cancel = false;
