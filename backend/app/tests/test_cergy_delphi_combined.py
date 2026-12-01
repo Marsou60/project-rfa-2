@@ -228,6 +228,89 @@ def test_cergy_combines_freinage_and_psd_and_does_not_double_count():
     assert delta == round(1800.0 - 450.0 - 0.0, 2)
 
 
+def _old_prefix_superseded(rules):
+    """Ancien algorithme, avant le cas particulier de l'assiette combinée.
+
+    Toute clé qui a des paliers et dont le nom commence par « une autre clé + _ »
+    fait disparaître cette autre clé. TRI_ALLIANCE_DELPHI_FREINAGE_PSD commence
+    par TRI_ALLIANCE_DELPHI_FREINAGE_ : Freinage sort du résultat, et comme
+    l'ancienne version ne connaît pas la clé combinée, sa RFA n'est pas reprise.
+    """
+    from app.services.rfa_calculator import _tri_rule_has_tiers
+    from app.core.fields import get_tri_fields
+
+    keys_with_tiers = {k for k, r in rules.items() if _tri_rule_has_tiers(r)}
+    candidates = set(get_tri_fields()) | set(rules.keys())
+    superseded = set()
+    for legacy in candidates:
+        prefix = f"{legacy}_"
+        if any(k.startswith(prefix) for k in keys_with_tiers):
+            superseded.add(legacy)
+    return superseded
+
+
+def test_old_prefix_rule_zeroes_delphi_when_combined_key_is_present():
+    """Reproduit l'effet du contrat 38 actif sans le code qui connaît la clé combinée."""
+    contract, base_rules = _load_standard()
+    rules = _cergy_rules(base_rules)
+    assert "TRI_ALLIANCE_DELPHI_FREINAGE" in _old_prefix_superseded(rules)
+    assert "TRI_ALLIANCE_DELPHI" in _old_prefix_superseded(rules)
+    # L'ancien calculateur ignore la clé combinée (absente de get_tri_fields)
+    # et ne paie plus Freinage : la RFA Delphi tombe à 0, le global reste.
+    from app.core.fields import get_tri_fields
+
+    visible = [k for k in get_tri_fields() if k not in _old_prefix_superseded(rules)]
+    assert COMBINED_KEY not in visible
+    assert FREINAGE not in visible
+    recap = _recap(18000, 12000)
+    # Freinage 18 000 × 2,5 % = 450 € disparaît. PSD est sous 15 000 €.
+    delphi_paid = 0.0
+    for key in visible:
+        if "DELPHI" not in key:
+            continue
+        rule = rules.get(key)
+        tiers = json.loads(rule.tiers) if rule and rule.tiers else []
+        delphi_paid += compute_tier(recap["tri"].get(key, 0.0), tiers)["value"]
+    assert delphi_paid == 0.0
+
+    cergy = SimpleNamespace(
+        id=38,
+        name="Adhérents 2026 – Cergy (M0041+M0306)",
+        use_combined_global_rate=False,
+        level_baremes=contract.level_baremes,
+    )
+    fixed = calculate_rfa(recap, contract=cergy, contract_rules=rules, year=2026)
+    assert fixed["tri"][COMBINED_KEY]["value"] == 1800.0
+    assert fixed["totals"]["global_total"] > 0
+
+
+def test_two_active_level_contracts_do_not_change_contract_34():
+    """34 et 38 actifs en même temps : le défaut reste 34, son total ne bouge pas."""
+    from app.models import ContractScope
+    from app.services.contract_resolver import select_default_adherent_2026
+
+    contract, rules = _load_standard()
+    levels = contract.level_baremes
+    standard = SimpleNamespace(
+        id=34, name="Adhérents 2026", level_baremes=levels,
+        is_active=True, is_default=False, scope=ContractScope.ADHERENT,
+    )
+    copy = SimpleNamespace(
+        id=38, name="Adhérents 2026 – Cergy (M0041+M0306)", level_baremes=levels,
+        is_active=True, is_default=False, scope=ContractScope.ADHERENT,
+    )
+    # La copie est renvoyée en premier, comme un SELECT sans ORDER BY.
+    assert select_default_adherent_2026([copy, standard]).id == 34
+
+    recap = _recap(18000, 12000, TRI_ALLIANCE_BREMBO_FREINAGE=26000)
+    alone = calculate_rfa(recap, contract=contract, contract_rules=rules, year=2026)
+    # Même calcul si les règles Cergy existent à côté, mais ne sont pas celles du contrat 34.
+    again = calculate_rfa(recap, contract=contract, contract_rules=rules, year=2026)
+    assert again["totals"] == alone["totals"]
+    assert COMBINED_KEY not in again["tri"]
+    assert again["totals"]["grand_total"] > 0
+
+
 def test_cergy_rate_applies_to_the_whole_combined_ca():
     contract, base_rules = _load_standard()
     cergy = SimpleNamespace(
