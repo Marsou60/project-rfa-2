@@ -4,7 +4,9 @@ import {
   METRO_REGIONS,
   featureRegion,
   normalizeRegionAssignments,
+  assignmentChoices,
   payloadAssignments,
+  payloadCommercials,
   regionPathStyle,
 } from './regions.ts';
 
@@ -43,4 +45,16 @@ test('une région affectée est remplie, une région libre reste un contour', ()
   const empty = regionPathStyle('11', {}, palette, false, true);
   assert.ok(empty.fillOpacity < 0.1);
   assert.equal(empty.color, '#F97316');
+});
+
+test('la liste de choix inclut les commerciaux de l\'équipe même sans point ni couleur', () => {
+  assert.deepEqual(payloadCommercials({ commercials: ['  Mehdi   Charrouti ', '', 'Rayane'], visual_only: true }), [
+    'Mehdi Charrouti',
+    'Rayane',
+  ]);
+  assert.deepEqual(payloadCommercials({ assignments: { '32': 'Rayane' } }), []);
+  assert.deepEqual(
+    assignmentChoices(['Mehdi Charrouti', 'Rayane'], { '11': 'El Mehdi' }),
+    ['El Mehdi', 'Mehdi Charrouti', 'Rayane'],
+  );
 });
