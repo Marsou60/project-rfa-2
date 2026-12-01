@@ -17,6 +17,8 @@ export type MapPlatformPin = {
   lat: number;
   lng: number;
   color: string;
+  /** Triangle : plateforme logistique. Carré : fournisseur en direct. */
+  shape?: 'triangle' | 'square';
 };
 
 export type FranceMapProps = {

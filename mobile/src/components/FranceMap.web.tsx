@@ -12,6 +12,7 @@ import {
 } from '../map/markerStyle';
 import { featureDepartment, departmentPaint, departmentPathStyle } from '../map/departments';
 import { featureRegion, regionPathStyle } from '../map/regions';
+import { directSquareMarkup } from '../map/directSuppliers';
 import { platformTriangleMarkup } from '../map/supplierPlatforms';
 import { MapPoint } from '../map/types';
 
@@ -433,11 +434,14 @@ export function FranceMap({
       group.clearLayers();
       const coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)')?.matches;
       platforms.forEach((site) => {
+        const square = site.shape === 'square';
         const icon = L.divIcon({
           className: 'leaflet-div-icon adh-icon',
-          iconSize: [20, 18],
-          iconAnchor: [10, 9],
-          html: platformTriangleMarkup(site.color, site.nom),
+          iconSize: square ? [18, 18] : [20, 18],
+          iconAnchor: square ? [9, 9] : [10, 9],
+          html: square
+            ? directSquareMarkup(site.color, site.nom)
+            : platformTriangleMarkup(site.color, site.nom),
         });
         const marker = L.marker([site.lat, site.lng], {
           icon,
