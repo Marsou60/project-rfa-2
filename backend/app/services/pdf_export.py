@@ -21,7 +21,7 @@ from app.services.compute import get_entity_detail_with_rfa
 from app.services.contract_resolver import get_contract_by_id
 from app.services.rfa_calculator import load_contract_rules, load_entity_overrides
 from app.storage import get_import, ImportData
-from app.core.fields import get_global_fields, get_tri_fields, get_field_by_key, tri_keys_in_result
+from app.core.fields import get_global_fields, get_tri_fields, get_field_by_key
 from datetime import datetime
 
 _LOG = logging.getLogger(__name__)
@@ -394,7 +394,7 @@ def _build_tri_rows(entity_data: Dict, rules_map: Dict) -> List[Dict]:
     """Construit les lignes Objectifs Tri-partites comme le frontend (triRows)."""
     tri_rfa = entity_data.get("rfa", {}).get("tri", {})
     rows = []
-    for key in tri_keys_in_result(tri_rfa):
+    for key in get_tri_fields():
         if key not in tri_rfa:
             continue
         item = tri_rfa[key]
@@ -1492,23 +1492,10 @@ def generate_pdf_html(
             'value_formatted': format_amount(rfa_value)
         })
     
-    # Toutes les colonnes historiques (y compris à 0), puis une assiette dérivée
-    # seulement si le calculateur l'a émise pour ce contrat.
-    tri_pdf_keys = list(get_tri_fields())
-    for extra_key in tri_rfa or {}:
-        if extra_key not in tri_pdf_keys:
-            tri_pdf_keys.append(extra_key)
-    for key in tri_pdf_keys:
+    # Ajouter les tri-partites
+    for key in get_tri_fields():
         _, default_label = get_field_by_key(key)
-        item_for_label = tri_rfa.get(key) if isinstance(tri_rfa.get(key), dict) else None
-        if item_for_label and item_for_label.get("label"):
-            default_label = item_for_label["label"]
-        if key in (ca_data.get("tri") or {}):
-            ca = ca_data.get("tri", {}).get(key, 0) or 0
-        elif item_for_label is not None:
-            ca = item_for_label.get("ca", 0) or 0
-        else:
-            ca = 0
+        ca = ca_data.get('tri', {}).get(key, 0) or 0
         tri_item = tri_rfa.get(key, {})
         
         # tri_item est un dict après model_dump()

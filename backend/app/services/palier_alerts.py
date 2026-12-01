@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Dict, List, Optional
 
-from app.core.fields import COMBINED_TRI_BASES, get_field_by_key, get_tri_fields, tri_ca_for_key
+from app.core.fields import get_field_by_key, get_tri_fields
 from app.core.global_tiers import GLOBAL_PLATFORMS
 from app.services.pdf_export import _get_tier_progress
 from app.services.pure_data_network_rfa import scale_recap_by_platform_months
@@ -95,15 +95,6 @@ def _tri_ladder(rules: Dict[str, Any], key: str) -> List[Dict[str, float]]:
     if not rule:
         return []
     return _as_tiers(getattr(rule, "tiers", None))
-
-
-def _tri_objective_keys(rules: Dict[str, Any]) -> List[str]:
-    """Clés tri des alertes. L'assiette combinée n'est ajoutée que si le contrat a des paliers."""
-    keys = list(get_tri_fields())
-    for key in COMBINED_TRI_BASES:
-        if key not in keys and _tri_ladder(rules, key):
-            keys.append(key)
-    return keys
 
 
 def _label(key: str, rules: Dict[str, Any]) -> str:
@@ -303,7 +294,7 @@ def build_palier_alerts(
                 "ca_month": float((month_recap.get("global") or {}).get(key) or 0) if month_recap else 0,
             })
         if _tri_enabled(contract, recap):
-            for key in _tri_objective_keys(rules):
+            for key in get_tri_fields():
                 tiers = _tri_ladder(rules, key)
                 if not tiers:
                     continue
@@ -312,9 +303,9 @@ def build_palier_alerts(
                     "kind": "tripartite",
                     "label": _label(key, rules),
                     "ladders": [tiers],
-                    "ca": tri_ca_for_key(key, recap.get("tri") or {}),
-                    "ca_before": tri_ca_for_key(key, before.get("tri") or {}),
-                    "ca_month": tri_ca_for_key(key, month_recap.get("tri") or {}) if month_recap else 0,
+                    "ca": float((recap.get("tri") or {}).get(key) or 0),
+                    "ca_before": float((before.get("tri") or {}).get(key) or 0),
+                    "ca_month": float((month_recap.get("tri") or {}).get(key) or 0) if month_recap else 0,
                 })
 
         projected_objectives: List[Dict[str, Any]] = []
@@ -331,7 +322,7 @@ def build_palier_alerts(
                     "projected": float((projected_recap.get("global") or {}).get(key) or 0),
                 })
             if _tri_enabled(contract, projected_recap):
-                for key in _tri_objective_keys(rules):
+                for key in get_tri_fields():
                     tiers = _tri_ladder(rules, key)
                     if not tiers:
                         continue
@@ -339,8 +330,8 @@ def build_palier_alerts(
                         "kind": "tripartite",
                         "label": _label(key, rules),
                         "ladders": [tiers],
-                        "current": tri_ca_for_key(key, recap.get("tri") or {}),
-                        "projected": tri_ca_for_key(key, projected_recap.get("tri") or {}),
+                        "current": float((recap.get("tri") or {}).get(key) or 0),
+                        "projected": float((projected_recap.get("tri") or {}).get(key) or 0),
                     })
 
         for item in objectives:

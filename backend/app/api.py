@@ -2352,9 +2352,9 @@ async def delete_contract(contract_id: int, session: Session = Depends(get_sessi
 @router.get("/contracts/available-tri-fields")
 async def get_available_tri_fields():
     """Retourne la liste de toutes les clés tri-partites connues (key + label). Permet à l'éditeur de contrat d'afficher toutes les colonnes, y compris celles sans règle."""
-    from app.core.fields import get_editor_tri_fields, get_field_by_key
+    from app.core.fields import get_tri_fields, get_field_by_key
     result = []
-    for key in get_editor_tri_fields():
+    for key in get_tri_fields():
         _, label = get_field_by_key(key)
         result.append({"key": key, "label": label})
     return result
@@ -2420,8 +2420,8 @@ async def create_contract_rule(
     )
     if session.exec(statement).first():
         raise HTTPException(status_code=400, detail=f"Une règle pour '{key}' existe déjà")
-    from app.core.fields import get_editor_tri_fields, get_field_by_key
-    if scope == RuleScope.TRI and key not in get_editor_tri_fields():
+    from app.core.fields import get_tri_fields, get_field_by_key
+    if scope == RuleScope.TRI and key not in get_tri_fields():
         raise HTTPException(status_code=400, detail=f"Clé tri-partite inconnue: {key}")
     if scope == RuleScope.TRI:
         _, label = get_field_by_key(key)
