@@ -9,6 +9,11 @@ import {
   markerDiameter,
 } from '../map/markerStyle';
 import {
+  DIRECT_SUPPLIER_COLORS,
+  DIRECT_SUPPLIER_ORDER,
+  DirectSupplierId,
+} from '../map/directSuppliers';
+import {
   SUPPLIER_PLATFORM_COLORS,
   SUPPLIER_PLATFORM_ORDER,
   SupplierId,
@@ -30,6 +35,9 @@ type Props = {
   platformsShown?: Partial<Record<SupplierId, boolean>>;
   onTogglePlatform?: (id: SupplierId) => void;
   onToggleAllPlatforms?: () => void;
+  directsShown?: Partial<Record<DirectSupplierId, boolean>>;
+  onToggleDirect?: (id: DirectSupplierId) => void;
+  onToggleAllDirects?: () => void;
 };
 
 export function MapLegend({
@@ -43,6 +51,9 @@ export function MapLegend({
   platformsShown,
   onTogglePlatform,
   onToggleAllPlatforms,
+  directsShown,
+  onToggleDirect,
+  onToggleAllDirects,
 }: Props) {
   const entries = legendEntries(colorPoints || points, mode, palette);
   const extent = caExtent(points.map((point) => point.ca));
@@ -57,6 +68,7 @@ export function MapLegend({
       ]
     : [{ label: extent.max > 0 ? fmtEuro(extent.max) : 'CA —', px: extent.max > 0 ? Math.round((DOT_MIN + 32) / 2) : DOT_MIN }];
   const platformsOn = SUPPLIER_PLATFORM_ORDER.some((id) => platformsShown?.[id] !== false);
+  const directsOn = DIRECT_SUPPLIER_ORDER.some((id) => directsShown?.[id] !== false);
 
   return (
     <View style={styles.box}>
@@ -129,6 +141,36 @@ export function MapLegend({
             })}
           </View>
           <Text style={styles.note}>Triangle : site logistique. Nom et adresse au survol ou au clic.</Text>
+          <Pressable
+            style={styles.platformHead}
+            onPress={onToggleAllDirects}
+            disabled={!onToggleAllDirects}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: directsOn }}
+            accessibilityLabel={directsOn ? 'Masquer les fournisseurs directs' : 'Afficher les fournisseurs directs'}
+          >
+            <Text style={styles.platformTitle}>Fournisseurs directs</Text>
+          </Pressable>
+          <View style={styles.swatches}>
+            {DIRECT_SUPPLIER_ORDER.map((id) => {
+              const active = directsShown?.[id] !== false;
+              return (
+                <Pressable
+                  key={id}
+                  style={[styles.swatchRow, !active && styles.swatchOff]}
+                  onPress={() => onToggleDirect?.(id)}
+                  disabled={!onToggleDirect}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: active }}
+                  accessibilityLabel={`${id}, fournisseur direct ${active ? 'affiché' : 'masqué'}`}
+                >
+                  <View style={[styles.square, { backgroundColor: DIRECT_SUPPLIER_COLORS[id] }]} />
+                  <Text style={styles.label}>{id}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.note}>Carré : fournisseur en direct. Nom et adresse au survol ou au clic.</Text>
         </View>
       ) : null}
     </View>
@@ -157,6 +199,7 @@ const styles = StyleSheet.create({
   platformHead: { minHeight: 28, justifyContent: 'center' },
   platformTitle: { color: colors.white, fontWeight: '800', fontSize: 12 },
   triangle: { fontSize: 14, lineHeight: 16, width: 14, textAlign: 'center' },
+  square: { width: 12, height: 12, borderWidth: 1, borderColor: '#fff' },
   swatchOff: { opacity: 0.35 },
   note: { color: colors.muted, fontSize: 12 },
   sizes: { flexDirection: 'row', alignItems: 'flex-end', gap: 14 },

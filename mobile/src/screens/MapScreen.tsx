@@ -21,6 +21,15 @@ import { MapDetailSheet } from '../components/MapDetailSheet';
 import { MapLegend } from '../components/MapLegend';
 import { RegionAssignSheet } from '../components/RegionAssignSheet';
 import { BasemapId, FitTarget, MapPlatformPin } from '../map/chrome';
+import {
+  DIRECT_SUPPLIER_COLORS,
+  DIRECT_SUPPLIER_ORDER,
+  DIRECT_SUPPLIERS,
+  DirectSupplierId,
+  directAddressLine,
+  directSupplierNote,
+} from '../map/directSuppliers';
+import { MAP_LAYER_LABEL, MAP_LAYER_MODES, MapLayerMode, layerShows } from '../map/mapLayers';
 import { DEMO_MAP } from '../map/demoData';
 import { mapDemoEnabled } from '../map/demoMode';
 import { activeMapFilterCount, filterPoints, supplierChoices } from '../map/filters';
@@ -68,6 +77,11 @@ export function MapScreen() {
     Exadis: true,
     DCA: true,
   });
+  const [directsShown, setDirectsShown] = useState<Record<DirectSupplierId, boolean>>({
+    NPS: true,
+    Autopuzz: true,
+  });
+  const [layerMode, setLayerMode] = useState<MapLayerMode>('les-deux');
   const setCouches = (next: string[]) => writeCouches(navigation, couches, next);
   const viewLayers = (list: string[]) => list.filter((item) => item === 'plein-ecran');
   const [payload, setPayload] = useState<AdherentMapResponse | null>(mapDemoEnabled ? DEMO_MAP : null);
@@ -198,9 +212,27 @@ export function MapScreen() {
       lat: site.lat,
       lng: site.lng,
       color: SUPPLIER_PLATFORM_COLORS[site.fournisseur],
+      shape: 'triangle' as const,
     })),
     [platformsShown],
   );
+  const directPins = useMemo<MapPlatformPin[]>(
+    () => DIRECT_SUPPLIERS.filter((site) => directsShown[site.fournisseur]).map((site) => ({
+      id: `${site.fournisseur}:${site.nom}`,
+      nom: site.nom,
+      adresse: directAddressLine(site),
+      note: directSupplierNote(site),
+      lat: site.lat,
+      lng: site.lng,
+      color: DIRECT_SUPPLIER_COLORS[site.fournisseur],
+      shape: 'square' as const,
+    })),
+    [directsShown],
+  );
+  const shown = layerShows(layerMode);
+  const mapPoints = shown.adherents ? visible : [];
+  const mapPins = shown.supplierSites ? [...platformPins, ...directPins] : [];
+  const onMapCount = mapPoints.length + mapPins.length;
   const platformsOn = SUPPLIER_PLATFORM_ORDER.some((id) => platformsShown[id]);
   const togglePlatform = (id: SupplierId) => {
     setPlatformsShown((current) => ({ ...current, [id]: !current[id] }));
@@ -216,6 +248,19 @@ export function MapScreen() {
         DCA: show,
       };
     });
+  };
+  const toggleDirect = (id: DirectSupplierId) => {
+    setDirectsShown((current) => ({ ...current, [id]: !current[id] }));
+  };
+  const toggleAllDirects = () => {
+    setDirectsShown((current) => {
+      const show = !DIRECT_SUPPLIER_ORDER.some((id) => current[id]);
+      return { NPS: show, Autopuzz: show };
+    });
+  };
+  const chooseLayer = (mode: MapLayerMode) => {
+    setLayerMode(mode);
+    if (!layerShows(mode).adherents) setCluster(null);
   };
   const regionChoices = useMemo(
     () => assignmentChoices(
@@ -296,9 +341,9 @@ export function MapScreen() {
             <Text style={styles.title}>Carte</Text>
             <Text
               style={styles.count}
-              accessibilityLabel={loading ? 'Chargement de la carte' : `${visible.length} sur la carte`}
+              accessibilityLabel={loading ? 'Chargement de la carte' : `${onMapCount} sur la carte`}
             >
-              {loading ? '…' : String(visible.length)}
+              {loading ? '…' : String(onMapCount)}
             </Text>
             <View style={{ flex: 1 }} />
             <Pressable
@@ -362,7 +407,7 @@ export function MapScreen() {
           <ActivityIndicator color={colors.orange} style={{ marginTop: 24 }} />
         ) : (
           <FranceMap
-            points={visible}
+            points={mapPoints}
             selectedCode={selected}
             onSelect={(code) => {
               setCluster(null);
@@ -407,7 +452,7 @@ export function MapScreen() {
             fitTarget={fitTarget}
             zoomRequest={zoomRequest}
             zoomCodes={zoomCodes}
-            platforms={platformPins}
+            platforms={mapPins}
             dockBottom={dockBottom}
             onLocateMessage={setLocateMessage}
             onDepartmentMessage={setDeptMessage}
@@ -427,6 +472,9 @@ export function MapScreen() {
             platformsShown={platformsShown}
             onTogglePlatform={togglePlatform}
             onToggleAllPlatforms={toggleAllPlatforms}
+            directsShown={directsShown}
+            onToggleDirect={toggleDirect}
+            onToggleAllDirects={toggleAllDirects}
           />
         </View>
 
@@ -502,13 +550,27 @@ export function MapScreen() {
           />
         </View>
 
-        {!loading && visible.length === 0 ? (
+        {!loading && shown.adherents && visible.length === 0 ? (
           <View style={styles.empty} pointerEvents="none">
             <Text style={styles.emptyText}>Aucun adhérent pour ce filtre.</Text>
           </View>
         ) : null}
 
         <View style={[styles.modeBar, { bottom: dockBottom + 36 }]} pointerEvents="box-none">
+          <View style={styles.modeSwitch}>
+            {MAP_LAYER_MODES.map((mode) => (
+              <Pressable
+                key={mode}
+                style={[styles.modeBtn, styles.modeBtnTight, layerMode === mode && styles.modeOn]}
+                onPress={() => chooseLayer(mode)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: layerMode === mode }}
+                accessibilityLabel={`Affichage ${MAP_LAYER_LABEL[mode]}`}
+              >
+                <Text style={layerMode === mode ? styles.modeTextOn : styles.modeText}>{MAP_LAYER_LABEL[mode]}</Text>
+              </Pressable>
+            ))}
+          </View>
           <View style={styles.modeSwitch}>
             <Pressable
               style={[styles.modeBtn, paintTarget === 'region' && styles.modeOn]}
@@ -851,6 +913,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  modeBtnTight: { paddingHorizontal: 8 },
   modeOn: { backgroundColor: colors.orange },
   modeText: { color: colors.white, fontWeight: '800', fontSize: 13 },
   modeTextOn: { color: colors.bg, fontWeight: '800', fontSize: 13 },
