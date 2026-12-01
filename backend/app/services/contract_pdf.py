@@ -51,6 +51,9 @@ SPECIAL_PDF_KEYS = {
     "M0258",
     "M0166",
     "M0022",
+    # Centrale Pièce Auto Cergy : contrat standard 2026 + avenant Delphi Freinage+PSD
+    "M0041",
+    "M0306",
 }
 
 # Libellés d'affichage quand le PDF est rattaché à une cible (utile si le
@@ -59,6 +62,8 @@ SPECIAL_PDF_LABELS = {
     "GROUPE_APA_MARSEILLE": "Convention APA Marseille 2026",
     "GROUPE_DISCOUNT": "Groupe Discount 2026",
     "CODIFA": "Groupe Codifa — Otto'Parts 2026",
+    "M0041": "Adhérents 2026 – Cergy (M0041+M0306)",
+    "M0306": "Adhérents 2026 – Cergy (M0041+M0306)",
 }
 
 

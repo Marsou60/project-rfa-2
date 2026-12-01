@@ -5,7 +5,13 @@ import contextvars
 import json
 from contextlib import contextmanager
 from typing import Callable, Dict, List, Optional, Any
-from app.core.fields import get_field_by_key, get_global_fields, get_tri_fields
+from app.core.fields import (
+    COMBINED_TRI_BASES,
+    get_field_by_key,
+    get_global_fields,
+    get_tri_fields,
+    tri_ca_for_key,
+)
 from app.core.global_tiers import GLOBAL_PLATFORMS
 from app.services.tier_engine import compute_tier
 from app.models import Contract, ContractRule, ContractOverride, RuleScope, TargetType
@@ -396,12 +402,27 @@ def superseded_legacy_tri_keys(contract_rules: Optional[Dict[str, ContractRule]]
     if not keys_with_tiers:
         return set()
 
+    # Une assiette combinée (Freinage+PSD) ne doit pas être lue comme un
+    # enfant de Freinage via le préfixe TRI_…_FREINAGE_. On la traite à part :
+    # si elle a des paliers, ses composantes et la clé marque entière sont
+    # ignorées pour ne pas payer deux fois.
+    derived_active = {k for k in keys_with_tiers if k in COMBINED_TRI_BASES}
+    specific = keys_with_tiers - derived_active
+
     candidates = set(get_tri_fields()) | set(rules.keys())
     superseded = set()
     for legacy in candidates:
+        if legacy in COMBINED_TRI_BASES:
+            continue
         prefix = f"{legacy}_"
-        if any(k.startswith(prefix) for k in keys_with_tiers):
+        if any(k.startswith(prefix) for k in specific):
             superseded.add(legacy)
+    for derived in derived_active:
+        for part in COMBINED_TRI_BASES[derived]:
+            superseded.add(part)
+            for candidate in candidates:
+                if part.startswith(f"{candidate}_"):
+                    superseded.add(candidate)
     return superseded
 
 
@@ -763,20 +784,31 @@ def calculate_rfa(
     # Calculer RFA pour les tri-partites
     tri_total = 0.0
     legacy_tri_superseded = superseded_legacy_tri_keys(contract_rules)
-    
-    for key in get_tri_fields():
-        if key not in recap_ca.get("tri", {}):
-            continue
+    tri_amounts = recap_ca.get("tri") or {}
+    tri_keys = list(get_tri_fields())
+    for derived_key in COMBINED_TRI_BASES:
+        if derived_key not in tri_keys:
+            tri_keys.append(derived_key)
+
+    for key in tri_keys:
         # Contrats 2026 marque×famille : ne pas appliquer / exposer l'agrégat legacy
-        # (y compris via override client 2025).
+        # (y compris via override client 2025). Une assiette combinée active
+        # retire aussi ses composantes pour ne pas compter Freinage et PSD deux fois.
         if key in legacy_tri_superseded:
             continue
-        
-        ca = recap_ca["tri"][key]
-        _, default_label = get_field_by_key(key)
-        
-        # Recuperer la regle du contrat
+
         rule = contract_rules.get(key)
+        if key in COMBINED_TRI_BASES:
+            # Absent ou sans palier : ne pas ajouter de ligne. Les contrats
+            # qui n'utilisent pas l'assiette (ex. Adhérents 2026) restent identiques.
+            if not _tri_rule_has_tiers(rule):
+                continue
+            ca = tri_ca_for_key(key, tri_amounts)
+        else:
+            if key not in tri_amounts:
+                continue
+            ca = tri_amounts[key]
+        _, default_label = get_field_by_key(key)
         
         if rule and rule.scope == RuleScope.TRI:
             tiers_json = rule.tiers or "[]"
