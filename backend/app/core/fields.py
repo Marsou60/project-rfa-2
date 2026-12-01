@@ -1,7 +1,7 @@
 """
 Catalogue des champs à mapper depuis Excel.
 """
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 # Import circulaire évité : normalize_header sera utilisé dans get_field_mapping
 def _normalize_for_mapping(s: str) -> str:
@@ -73,6 +73,10 @@ FIELD_DEFINITIONS: List[Tuple[str, str, List[str]]] = [
     # Adhérents 2026 — Alliance marque × famille
     ("TRI_ALLIANCE_DELPHI_FREINAGE", "ALLIANCE – Delphi Freinage", []),
     ("TRI_ALLIANCE_DELPHI_PSD", "ALLIANCE – Delphi PSD", []),
+    # Assiette dérivée (Freinage + PSD). Pas une colonne Excel / Pure Data :
+    # absente de get_tri_fields() pour que l'import Adhérents 2026 ne l'ajoute pas
+    # au contrat standard. Le calculateur ne l'applique que si le contrat a des paliers.
+    ("TRI_ALLIANCE_DELPHI_FREINAGE_PSD", "ALLIANCE – Delphi Freinage + PSD", []),
     ("TRI_ALLIANCE_BREMBO_FREINAGE", "ALLIANCE – Brembo Freinage", []),
     ("TRI_ALLIANCE_SKF_DISTRIBUTION", "ALLIANCE – SKF Distribution", []),
     ("TRI_ALLIANCE_PURFLUX_FILTRATION", "ALLIANCE – Purflux Filtration", []),
@@ -178,6 +182,7 @@ TRI_TO_GLOBAL: Dict[str, str] = {
     # Adhérents 2026
     "TRI_ALLIANCE_DELPHI_FREINAGE": "GLOBAL_ALLIANCE",
     "TRI_ALLIANCE_DELPHI_PSD": "GLOBAL_ALLIANCE",
+    "TRI_ALLIANCE_DELPHI_FREINAGE_PSD": "GLOBAL_ALLIANCE",
     "TRI_ALLIANCE_BREMBO_FREINAGE": "GLOBAL_ALLIANCE",
     "TRI_ALLIANCE_SKF_DISTRIBUTION": "GLOBAL_ALLIANCE",
     "TRI_ALLIANCE_PURFLUX_FILTRATION": "GLOBAL_ALLIANCE",
@@ -318,4 +323,61 @@ def get_tri_fields() -> List[str]:
         "TRI_EXADIS_LUK_EMBRAYAGE",
         "TRI_EXADIS_SACHS_EMBRAYAGE",
     ]
+
+
+# Assiette calculée, pas une colonne du récap Pure Data.
+# La clé ne doit PAS entrer dans get_tri_fields() : l'import JSON
+# (ensure_adherent_2026_contract) crée une contractrule pour chaque clé
+# de cette liste, ce qui ajouterait la règle au contrat standard 34.
+COMBINED_TRI_BASES: Dict[str, Tuple[str, ...]] = {
+    "TRI_ALLIANCE_DELPHI_FREINAGE_PSD": (
+        "TRI_ALLIANCE_DELPHI_FREINAGE",
+        "TRI_ALLIANCE_DELPHI_PSD",
+    ),
+}
+
+
+def get_editor_tri_fields() -> List[str]:
+    """Clés proposées dans l'éditeur de contrat (colonnes + assiettes dérivées)."""
+    keys = list(get_tri_fields())
+    for key in COMBINED_TRI_BASES:
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
+def tri_ca_for_key(key: str, tri_ca: Optional[Dict[str, float]]) -> float:
+    """
+    CA d'une clé tripartite.
+    Pour une assiette combinée : somme des clés sources (ex. Freinage + PSD).
+    Les autres clés lisent leur propre montant. Une clé absente vaut 0.
+    """
+    amounts = tri_ca or {}
+    parts = COMBINED_TRI_BASES.get(key)
+    if parts:
+        total = 0.0
+        for part in parts:
+            try:
+                total += float(amounts.get(part) or 0.0)
+            except (TypeError, ValueError):
+                continue
+        return round(total, 2)
+    try:
+        return float(amounts.get(key) or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def tri_keys_in_result(tri_result: Optional[Dict]) -> List[str]:
+    """
+    Clés tri à afficher à partir d'un résultat calculate_rfa.
+    L'ordre historique de get_tri_fields() est conservé ; une clé dérivée
+    n'apparaît que si le calculateur l'a émise (contrat qui l'utilise).
+    """
+    present = tri_result or {}
+    keys = [key for key in get_tri_fields() if key in present]
+    for key in present:
+        if key not in keys:
+            keys.append(key)
+    return keys
 

@@ -5,7 +5,7 @@ Identifie marges, pertes et leviers à double effet.
 """
 import json
 from typing import Dict, List, Optional, Any
-from app.core.fields import get_global_fields, get_tri_fields, get_field_by_key, TRI_TO_GLOBAL, GLOBAL_TO_TRIS, EXCLUDED_GROUPS
+from app.core.fields import get_global_fields, get_tri_fields, get_field_by_key, tri_keys_in_result, TRI_TO_GLOBAL, GLOBAL_TO_TRIS, EXCLUDED_GROUPS
 from app.services.compute import compute_aggregations, get_entity_detail_with_rfa
 from app.services.pdf_export import _parse_tiers, _get_tier_progress, _get_rate_for_threshold, _load_rules_map
 from app.storage import ImportData
@@ -116,7 +116,7 @@ def _analyze_entity(entity_data: Dict, mode: str, entity_id: str, is_union: bool
     # Tri
     tri_rfa = entity_data.get("rfa", {}).get("tri", {})
     tri_rows = []
-    for key in get_tri_fields():
+    for key in tri_keys_in_result(tri_rfa):
         if key not in tri_rfa:
             continue
         item = tri_rfa[key]

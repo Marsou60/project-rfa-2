@@ -67,6 +67,11 @@ def test_2026_upgrades_discount_when_2026_exists():
             class R:
                 def first(self_inner):
                     return discount_2026
+
+                def all(self_inner):
+                    # _find_adherent_2026 charge tous les contrats actifs.
+                    # Discount 2026 n'est pas le contrat standard.
+                    return [discount_2026]
             return R()
 
     out = apply_year_contract_policy(discount_2025, 2026, FakeSession())
