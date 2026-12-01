@@ -197,21 +197,50 @@ def _find_legacy_default(session: Session) -> Optional[Contract]:
     return None
 
 
+def select_default_adherent_2026(contracts: List) -> Optional[Contract]:
+    """
+    Contrat Adhérents 2026 servi quand une entité n'a pas d'affectation 2026.
+
+    L'ordre SQL n'entre pas en compte :
+    1. nom exact « Adhérents 2026 » (le contrat standard n'est pas is_default,
+       pour ne pas contaminer la vue 2025) ;
+    2. sinon is_default parmi les contrats 2026 (level_baremes) ;
+    3. plus petit id.
+
+    Une copie nominative (Cergy) a des level_baremes et ne doit pas devenir
+    le défaut de tous les adhérents.
+    """
+    candidates: List[Contract] = []
+    for contract in contracts or []:
+        if not contract or not getattr(contract, "is_active", True):
+            continue
+        scope = getattr(contract, "scope", ContractScope.ADHERENT)
+        if scope not in (ContractScope.ADHERENT, ContractScope.ADHERENT.value):
+            continue
+        if is_adherent_2026_contract(contract):
+            candidates.append(contract)
+    if not candidates:
+        return None
+    exact = [c for c in candidates if _name_upper(c) == ADHERENT_2026_NAME.upper()]
+    pool = exact or candidates
+    defaults = [c for c in pool if getattr(c, "is_default", False)]
+    pool = defaults or pool
+
+    def _id_key(contract: Contract):
+        raw = getattr(contract, "id", None)
+        return (raw is None, raw if raw is not None else 0)
+
+    return min(pool, key=_id_key)
+
+
 def _find_adherent_2026(session: Session) -> Optional[Contract]:
-    c = _find_by_name(session, ADHERENT_2026_NAME)
-    if c:
-        return c
-    # Fallback : premier contrat avec level_baremes
     all_adherent = session.exec(
         select(Contract).where(
             Contract.scope == ContractScope.ADHERENT,
             Contract.is_active == True,
         )
     ).all()
-    for c in all_adherent:
-        if is_adherent_2026_contract(c):
-            return c
-    return None
+    return select_default_adherent_2026(list(all_adherent))
 
 
 def apply_year_contract_policy(
@@ -418,13 +447,17 @@ class BatchContractResolver:
                 elif a.target_type == TargetType.GROUPE_CLIENT and val not in self._by_groupe:
                     self._by_groupe[val] = c
 
+            adherent_2026_pool = []
             for c in all_contracts:
                 if c.scope != ContractScope.ADHERENT:
                     continue
-                if is_adherent_2026_contract(c) and not self._adherent_2026:
-                    self._adherent_2026 = c
+                if is_adherent_2026_contract(c):
+                    adherent_2026_pool.append(c)
                 if c.is_default and not is_adherent_2026_contract(c) and not self._default_legacy:
                     self._default_legacy = c
+            # Nom exact « Adhérents 2026 », pas le premier level_baremes
+            # renvoyé par le SGBD (une copie Cergy ne doit pas devenir le défaut).
+            self._adherent_2026 = select_default_adherent_2026(adherent_2026_pool)
             if not self._default_legacy:
                 for c in all_contracts:
                     if c.scope == ContractScope.ADHERENT and is_legacy_base_contract(c):
