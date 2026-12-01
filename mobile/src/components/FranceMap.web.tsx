@@ -10,6 +10,7 @@ import {
   pointColor,
   soloMarkerRadius,
 } from '../map/markerStyle';
+import { featureDepartment, departmentPaint, departmentPathStyle } from '../map/departments';
 import { featureRegion, regionPathStyle } from '../map/regions';
 import { MapPoint } from '../map/types';
 
@@ -163,9 +164,13 @@ export function FranceMap({
   basemap = 'light',
   showDepartments = false,
   showRegions = true,
+  paintTarget = 'region',
   regionAssignments = {},
+  departmentAssignments = {},
   selectedRegionCode = null,
+  selectedDepartmentCode = null,
   onRegionPress,
+  onDepartmentPress,
   locateRequest = 0,
   fitRequest = 0,
   fitTarget = 'france',
@@ -190,6 +195,7 @@ export function FranceMap({
   const onDepartmentMessageRef = useRef(onDepartmentMessage);
   const onRegionMessageRef = useRef(onRegionMessage);
   const onRegionPressRef = useRef(onRegionPress);
+  const onDepartmentPressRef = useRef(onDepartmentPress);
   const pointsRef = useRef(points);
   const basemapRef = useRef(basemap);
   const dockRef = useRef(dockBottom);
@@ -200,6 +206,7 @@ export function FranceMap({
   onDepartmentMessageRef.current = onDepartmentMessage;
   onRegionMessageRef.current = onRegionMessage;
   onRegionPressRef.current = onRegionPress;
+  onDepartmentPressRef.current = onDepartmentPress;
   pointsRef.current = points;
   basemapRef.current = basemap;
   dockRef.current = dockBottom;
@@ -224,7 +231,11 @@ export function FranceMap({
       L.control.zoom({ position: 'bottomright' }).addTo(map);
       if (!map.getPane('regions')) {
         const pane = map.createPane('regions');
-        pane.style.zIndex = '350';
+        pane.style.zIndex = '380';
+      }
+      if (!map.getPane('departments')) {
+        const pane = map.createPane('departments');
+        pane.style.zIndex = '360';
       }
       const kind = basemapRef.current === 'dark' ? 'dark' : 'light';
       host.classList.toggle('is-dark', kind === 'dark');
@@ -405,7 +416,7 @@ export function FranceMap({
       } else {
         tilesRef.current.setUrl(TILES[kind]);
       }
-      if (deptRef.current) deptRef.current.setStyle(departmentStyle(kind === 'dark'));
+      if (deptRef.current) deptRef.current.bringToBack();
     };
     if (mapRef.current) apply();
     else if (host) host.addEventListener('adh-map-ready', apply);
@@ -428,19 +439,63 @@ export function FranceMap({
         onDepartmentMessageRef.current?.(null);
         return;
       }
-      onDepartmentMessageRef.current?.('Chargement des contours…');
+      onDepartmentMessageRef.current?.(departmentsData ? null : 'Chargement des départements…');
       try {
         const data = await loadDepartments();
         if (cancel || !mapRef.current) return;
         const leaflet = await import('leaflet');
         const L = leaflet.default;
+        if (!map.getPane('departments')) {
+          const pane = map.createPane('departments');
+          pane.style.zIndex = '360';
+        }
         if (deptRef.current) map.removeLayer(deptRef.current);
+        const names = paletteNames && paletteNames.length
+          ? paletteNames
+          : pointsRef.current.map((point) => point.commercial);
+        const palette = commercialPalette(names);
+        const dark = basemapRef.current === 'dark';
+        const editable = paintTarget === 'department';
         deptRef.current = L.geoJSON(data as any, {
-          style: departmentStyle(basemapRef.current === 'dark'),
-          interactive: false,
+          pane: 'departments',
+          interactive: editable,
+          bubblingMouseEvents: false,
+          style: (feature: any) => {
+            const department = featureDepartment(feature?.properties);
+            if (!department) return { opacity: 0, fillOpacity: 0 };
+            return departmentPathStyle(
+              department.code,
+              departmentAssignments,
+              regionAssignments,
+              palette,
+              dark,
+              department.code === selectedDepartmentCode,
+            );
+          },
+          onEachFeature: (feature: any, layer: any) => {
+            const department = featureDepartment(feature?.properties);
+            if (!department) return;
+            layer.options.interactive = editable;
+            layer.options.bubblingMouseEvents = false;
+            const painted = departmentPaint(department.code, departmentAssignments, regionAssignments);
+            const who = painted.name || (painted.source === 'none' ? 'Aucun' : 'Sans commercial');
+            layer.bindTooltip(
+              `<span class="adh-tip-name">${esc(department.code)} · ${esc(department.nom)}</span><span class="adh-tip-who">${esc(who)}</span>`,
+              { className: 'adh-tip', sticky: true, opacity: 1 },
+            );
+            layer.on('add', () => {
+              const path = layer.getElement?.() || layer._path;
+              if (!path) return;
+              if (path.setAttribute) path.setAttribute('data-code', department.code);
+              path.style.pointerEvents = editable ? 'auto' : 'none';
+            });
+            layer.on('click', (event: any) => {
+              if (paintTarget !== 'department') return;
+              L.DomEvent.stopPropagation(event);
+              onDepartmentPressRef.current?.(department);
+            });
+          },
         }).addTo(map);
-        deptRef.current.bringToBack();
-        tilesRef.current?.bringToBack?.();
         onDepartmentMessageRef.current?.(null);
       } catch {
         if (!cancel) onDepartmentMessageRef.current?.('Contours des départements indisponibles.');
@@ -452,7 +507,7 @@ export function FranceMap({
       cancel = true;
       host?.removeEventListener('adh-map-ready', apply);
     };
-  }, [showDepartments, host]);
+  }, [showDepartments, host, paintTarget, departmentAssignments, regionAssignments, selectedDepartmentCode, paletteNames, basemap]);
 
   useEffect(() => {
     let cancel = false;
@@ -475,7 +530,7 @@ export function FranceMap({
         const L = leaflet.default;
         if (!map.getPane('regions')) {
           const pane = map.createPane('regions');
-          pane.style.zIndex = '350';
+          pane.style.zIndex = '380';
         }
         if (regionsRef.current) map.removeLayer(regionsRef.current);
         const names = paletteNames && paletteNames.length
@@ -489,19 +544,29 @@ export function FranceMap({
           style: (feature: any) => {
             const region = featureRegion(feature?.properties);
             if (!region) return { opacity: 0, fillOpacity: 0 };
-            return regionPathStyle(
+            const styled = regionPathStyle(
               region.code,
               regionAssignments,
               palette,
               dark,
               region.code === selectedRegionCode,
             );
+            if (showDepartments) styled.fillOpacity = 0;
+            return styled;
           },
           onEachFeature: (feature: any, layer: any) => {
             const region = featureRegion(feature?.properties);
             if (!region) return;
+            layer.options.interactive = paintTarget === 'region';
             layer.options.bubblingMouseEvents = false;
+            layer.on('add', () => {
+              const path = layer.getElement?.() || layer._path;
+              if (!path) return;
+              if (path.setAttribute) path.setAttribute('data-code', region.code);
+              path.style.pointerEvents = paintTarget === 'region' ? 'auto' : 'none';
+            });
             layer.on('click', (event: any) => {
+              if (paintTarget !== 'region') return;
               L.DomEvent.stopPropagation(event);
               onRegionPressRef.current?.(region);
             });
@@ -518,7 +583,7 @@ export function FranceMap({
       cancel = true;
       host?.removeEventListener('adh-map-ready', apply);
     };
-  }, [showRegions, host, regionAssignments, selectedRegionCode, paletteNames, basemap]);
+  }, [showRegions, host, regionAssignments, selectedRegionCode, paletteNames, basemap, showDepartments, paintTarget]);
 
   useEffect(() => {
     if (!locateRequest) return undefined;

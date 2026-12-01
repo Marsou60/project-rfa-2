@@ -6730,10 +6730,14 @@ def get_map_region_assignments(
     _user: User = Depends(require_staff),
     session: Session = Depends(get_session),
 ):
-    """Couleurs visuelles des régions. Ne modifie aucun adhérent."""
-    from app.services.map_region_assignments import read_region_assignments
+    """Couleurs visuelles des régions et des départements. Ne modifie aucun adhérent."""
+    from app.services.map_region_assignments import read_department_assignments, read_region_assignments
     try:
-        return {"assignments": read_region_assignments(session), "visual_only": True}
+        return {
+            "assignments": read_region_assignments(session),
+            "departments": read_department_assignments(session),
+            "visual_only": True,
+        }
     except Exception:
         raise HTTPException(status_code=503, detail="Couleurs de régions indisponibles.")
 
@@ -6744,17 +6748,19 @@ def put_map_region_assignments(
     _user: User = Depends(require_staff),
     session: Session = Depends(get_session),
 ):
-    """Enregistre une couleur de région. N'écrit pas le commercial des adhérents."""
-    from app.services.map_region_assignments import RegionAssignmentError, write_region_assignments
-    if not isinstance(payload, dict) or "assignments" not in payload:
+    """Enregistre une couleur de région ou de département. N'écrit pas le commercial des adhérents.
+
+    ``departments`` absent : la carte déjà enregistrée des départements est gardée.
+    """
+    from app.services.map_region_assignments import RegionAssignmentError, apply_map_colors
+    if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="assignments requis")
     try:
-        saved = write_region_assignments(session, payload.get("assignments"))
+        return apply_map_colors(session, payload)
     except RegionAssignmentError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception:
         raise HTTPException(status_code=503, detail="Enregistrement des couleurs impossible.")
-    return {"assignments": saved, "visual_only": True}
 
 
 @router.post("/notes/client/{code_union}")
