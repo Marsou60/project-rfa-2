@@ -7,6 +7,6 @@ export function activeMapFilterCount(opts: {
   let count = 0;
   if (opts.supplier) count += 1;
   if (opts.nearOnly) count += 1;
-  if (opts.colorMode === 'commercial') count += 1;
+  if (opts.colorMode === 'plateforme') count += 1;
   return count;
 }

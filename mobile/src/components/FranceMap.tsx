@@ -35,13 +35,14 @@ export function FranceMap({
               style={[styles.row, selected && styles.rowOn]}
               onPress={() => onSelect(item.code_union)}
               accessibilityRole="button"
-              accessibilityLabel={`${item.nom}${item.ville ? `, ${item.ville}` : ''}`}
+              accessibilityLabel={`${item.nom}${item.commercial ? `, ${item.commercial}` : ', commercial non renseigné'}`}
             >
               <View style={[styles.dot, { backgroundColor: color }]} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{item.nom}</Text>
                 <Text style={styles.meta}>
-                  {item.ville || 'Ville non renseignée'}
+                  {item.commercial || 'Commercial non renseigné'}
+                  {item.ville ? ` · ${item.ville}` : ''}
                   {palier ? ` · ${palier}` : ''}
                   {supplier ? ` · ${supplier}` : ''}
                 </Text>
