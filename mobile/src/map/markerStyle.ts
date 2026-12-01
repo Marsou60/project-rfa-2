@@ -98,11 +98,51 @@ export function commercialKey(name?: string | null): string {
   return label || MISSING_LABEL;
 }
 
+/**
+ * Commerciaux du terrain. Les variantes de casse, d'accents et de séparateurs
+ * retombent sur le même libellé. Teintes éloignées, lisibles sur fond clair ou sombre.
+ */
+export const NAMED_COMMERCIAL_COLORS: Record<string, string> = {
+  Rayane: '#E11D48',
+  'Ryhan Julien': '#0284C7',
+  'Mehdi Charrouti': '#16A34A',
+  'El Mehdi': '#D97706',
+  Vanessa: '#7C3AED',
+};
+
+function foldCommercial(label: string): string {
+  return label
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s\-_]+/g, ' ')
+    .trim()
+    .toUpperCase();
+}
+
+const NAMED_BY_FOLD: Record<string, string> = {};
+Object.entries(NAMED_COMMERCIAL_COLORS).forEach(([name, color]) => {
+  const folded = foldCommercial(name);
+  NAMED_BY_FOLD[folded] = color;
+  NAMED_BY_FOLD[folded.replace(/ /g, '')] = color;
+});
+
+const RESERVED_COMMERCIAL_COLORS = new Set(Object.values(NAMED_COMMERCIAL_COLORS));
+const HASH_COMMERCIAL_COLORS = COMMERCIAL_COLORS.filter((color) => !RESERVED_COMMERCIAL_COLORS.has(color));
+
+function namedCommercialColor(label: string): string | null {
+  const folded = foldCommercial(label);
+  if (!folded) return null;
+  return NAMED_BY_FOLD[folded] || NAMED_BY_FOLD[folded.replace(/ /g, '')] || null;
+}
+
 /** Même nom, même couleur, que la liste s'allonge ou change d'ordre. */
 function colorForCommercial(label: string): string {
+  const named = namedCommercialColor(label);
+  if (named) return named;
+  const pool = HASH_COMMERCIAL_COLORS.length ? HASH_COMMERCIAL_COLORS : COMMERCIAL_COLORS;
   let hash = 0;
   for (const char of label) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return COMMERCIAL_COLORS[hash % COMMERCIAL_COLORS.length];
+  return pool[hash % pool.length];
 }
 
 export function commercialPalette(names: Array<string | null | undefined>): Map<string, string> {
