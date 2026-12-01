@@ -6733,9 +6733,11 @@ def get_map_region_assignments(
     """Couleurs visuelles des régions et des départements. Ne modifie aucun adhérent."""
     from app.services.map_region_assignments import read_department_assignments, read_region_assignments
     try:
+        from app.services.commercial_scope import list_union_agents
         return {
             "assignments": read_region_assignments(session),
             "departments": read_department_assignments(session),
+            "commercials": [agent["label"] for agent in list_union_agents(session)],
             "visual_only": True,
         }
     except Exception:

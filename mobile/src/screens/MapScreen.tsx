@@ -30,7 +30,7 @@ import {
   commercialPalette,
   pointColor,
 } from '../map/markerStyle';
-import { METRO_REGIONS, assignmentChoices, type RegionAssignments, type RegionRef } from '../map/regions';
+import { METRO_REGIONS, assignmentChoices, payloadCommercials, type RegionAssignments, type RegionRef } from '../map/regions';
 import { browserAssignmentMemory } from '../map/regionMemory';
 import { loadRegionAssignments, saveRegionAssignments, type MapPaint } from '../map/regionStore';
 import { type DepartmentAssignments, type DepartmentRef } from '../map/departments';
@@ -70,6 +70,7 @@ export function MapScreen() {
   const [paintTarget, setPaintTarget] = useState<'region' | 'department'>('region');
   const [regionAssignments, setRegionAssignments] = useState<RegionAssignments>({});
   const [departmentAssignments, setDepartmentAssignments] = useState<DepartmentAssignments>({});
+  const [teamCommercials, setTeamCommercials] = useState<string[]>([]);
   const [regionTarget, setRegionTarget] = useState<RegionRef | null>(null);
   const [departmentTarget, setDepartmentTarget] = useState<DepartmentRef | null>(null);
   const [regionNotice, setRegionNotice] = useState<string | null>(null);
@@ -109,7 +110,11 @@ export function MapScreen() {
     const remote = mapDemoEnabled
       ? null
       : {
-          read: () => getRegionAssignmentPayload(),
+          read: async () => {
+            const raw = await getRegionAssignmentPayload();
+            if (!cancel) setTeamCommercials(payloadCommercials(raw));
+            return raw;
+          },
           write: (value: MapPaint) => putRegionAssignmentPayload(value),
         };
     loadRegionAssignments({ local: browserAssignmentMemory(), remote }).then((result) => {
@@ -154,11 +159,14 @@ export function MapScreen() {
     [points, supplier, nearOnly, query],
   );
   const paletteNames = useMemo(() => {
-    const names: Array<string | null | undefined> = points.map((point) => point.commercial);
+    const names: Array<string | null | undefined> = [
+      ...teamCommercials,
+      ...points.map((point) => point.commercial),
+    ];
     Object.values(regionAssignments).forEach((name) => names.push(name));
     Object.values(departmentAssignments).forEach((name) => names.push(name));
     return names;
-  }, [points, regionAssignments, departmentAssignments]);
+  }, [points, regionAssignments, departmentAssignments, teamCommercials]);
   const palette = useMemo(() => commercialPalette(paletteNames), [paletteNames]);
   const legendPoints = useMemo(() => {
     const known = new Set(points.map((point) => (point.commercial || '').trim()).filter(Boolean));
@@ -169,10 +177,10 @@ export function MapScreen() {
   }, [points, regionAssignments, departmentAssignments]);
   const regionChoices = useMemo(
     () => assignmentChoices(
-      [...points.map((point) => point.commercial), ...Object.values(departmentAssignments)],
+      [...teamCommercials, ...points.map((point) => point.commercial), ...Object.values(departmentAssignments)],
       regionAssignments,
     ),
-    [points, regionAssignments, departmentAssignments],
+    [points, regionAssignments, departmentAssignments, teamCommercials],
   );
   const selectedPoint = points.find((point) => point.code_union === selected) || null;
   const selectedMissing = unlocated.find((row) => row.code_union === selected) || null;

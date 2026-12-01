@@ -45,14 +45,32 @@ export function payloadAssignments(raw: unknown): RegionAssignments {
   return normalizeRegionAssignments(raw);
 }
 
-/** Commerciaux proposés : ceux des points, plus ceux déjà peints sur une région. */
+function cleanCommercialName(value: unknown): string {
+  const label = String(value || '').trim().replace(/\s+/g, ' ');
+  return label.length <= 80 ? label : '';
+}
+
+/** Commerciaux de l'équipe, renvoyés par GET /map/region-assignments. */
+export function payloadCommercials(raw: unknown): string[] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+  const list = (raw as { commercials?: unknown }).commercials;
+  if (!Array.isArray(list)) return [];
+  const found = new Set<string>();
+  list.forEach((name) => {
+    const label = cleanCommercialName(name);
+    if (label) found.add(label);
+  });
+  return Array.from(found).sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
+/** Commerciaux proposés : équipe, points, plus ceux déjà peints sur une région. */
 export function assignmentChoices(
   names: Array<string | null | undefined>,
   assignments: RegionAssignments,
 ): string[] {
   const found = new Set<string>();
   names.forEach((name) => {
-    const label = String(name || '').trim().replace(/\s+/g, ' ');
+    const label = cleanCommercialName(name);
     if (label) found.add(label);
   });
   Object.values(assignments).forEach((name) => {
