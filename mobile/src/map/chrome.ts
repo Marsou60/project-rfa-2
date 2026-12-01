@@ -1,9 +1,12 @@
 import { ClusterPreview, ColorMode } from './markerStyle';
+import { type DepartmentAssignments } from './departments';
 import { type RegionAssignments, type RegionRef } from './regions';
 import { MapPoint } from './types';
 
 export type BasemapId = 'light' | 'dark';
 export type FitTarget = 'france' | 'points';
+
+export type PaintTarget = 'region' | 'department';
 
 export type FranceMapProps = {
   points: MapPoint[];
@@ -19,9 +22,14 @@ export type FranceMapProps = {
   basemap?: BasemapId;
   showDepartments?: boolean;
   showRegions?: boolean;
+  /** Ce qu'un clic peint : la région entière, ou un seul département. */
+  paintTarget?: PaintTarget;
   regionAssignments?: RegionAssignments;
+  departmentAssignments?: DepartmentAssignments;
   selectedRegionCode?: string | null;
+  selectedDepartmentCode?: string | null;
   onRegionPress?: (region: RegionRef) => void;
+  onDepartmentPress?: (department: { code: string; nom: string; region: string }) => void;
   locateRequest?: number;
   fitRequest?: number;
   fitTarget?: FitTarget;

@@ -7,13 +7,14 @@ type Choice = { key: string; label: string; color: string | null };
 
 type Props = {
   regionName: string;
+  note: string;
   choices: Choice[];
   selectedKey: string | null;
-  onPick: (commercial: string | null) => void;
+  onPick: (key: string) => void;
   onClose: () => void;
 };
 
-export function RegionAssignSheet({ regionName, choices, selectedKey, onPick, onClose }: Props) {
+export function RegionAssignSheet({ regionName, note, choices, selectedKey, onPick, onClose }: Props) {
   return (
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Fermer le choix du commercial" />
@@ -24,9 +25,7 @@ export function RegionAssignSheet({ regionName, choices, selectedKey, onPick, on
             <Icon name="close" size={20} color={colors.muted} />
           </Pressable>
         </View>
-        <Text style={styles.note}>
-          Couleur de la région seulement. Le commercial de chaque adhérent ne change pas.
-        </Text>
+        <Text style={styles.note}>{note}</Text>
         <FlatList
           data={choices}
           keyExtractor={(item) => item.key}
@@ -36,7 +35,7 @@ export function RegionAssignSheet({ regionName, choices, selectedKey, onPick, on
             return (
               <Pressable
                 style={[styles.row, selected && styles.rowOn]}
-                onPress={() => onPick(item.key === 'none' ? null : item.label)}
+                onPress={() => onPick(item.key)}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 accessibilityLabel={item.key === 'none' ? 'Aucun commercial pour cette région' : item.label}

@@ -6,9 +6,13 @@ from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.models import AppSettings
 from app.services.map_region_assignments import (
+    MAP_DEPARTMENT_KEY,
     MAP_REGION_KEY,
+    METRO_DEPARTMENTS,
     METRO_REGIONS,
     RegionAssignmentError,
+    apply_map_colors,
+    normalize_department_assignments,
     normalize_region_assignments,
     read_region_assignments,
     write_region_assignments,
@@ -125,3 +129,41 @@ def test_missing_table_is_an_operational_error_for_the_route_to_catch():
         except OperationalError:
             return
         raise AssertionError("sans la table, la lecture doit échouer pour le repli local")
+
+
+def test_oise_belongs_to_hauts_de_france_and_there_are_96_departments():
+    assert len(METRO_DEPARTMENTS) == 96
+    assert METRO_DEPARTMENTS["60"] == ("Oise", "32")
+    assert METRO_DEPARTMENTS["2A"][1] == "94"
+    assert "971" not in METRO_DEPARTMENTS
+    assert METRO_REGIONS["32"] == "Hauts-de-France"
+
+
+def test_department_none_is_kept_and_unknown_codes_drop():
+    cleaned = normalize_department_assignments({
+        "60": "Inès Morel",
+        "59": "",
+        "6": "  Noah Bernard ",
+        "971": "Outre-mer",
+        "2a": "Camille Martin",
+    })
+    assert cleaned == {"06": "Noah Bernard", "2A": "Camille Martin", "59": "", "60": "Inès Morel"}
+
+
+def test_region_write_does_not_erase_department_overrides():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        saved = apply_map_colors(session, {
+            "assignments": {"32": "Noah Bernard"},
+            "departments": {"60": "Inès Morel", "62": ""},
+        })
+        assert saved["assignments"] == {"32": "Noah Bernard"}
+        assert saved["departments"] == {"60": "Inès Morel", "62": ""}
+        again = apply_map_colors(session, {"assignments": {"32": "Camille Martin"}})
+        assert again["assignments"] == {"32": "Camille Martin"}
+        assert again["departments"] == {"60": "Inès Morel", "62": ""}
+        rows = {row.key: row.value for row in session.exec(select(AppSettings)).all()}
+        assert set(rows) == {MAP_REGION_KEY, MAP_DEPARTMENT_KEY}
+        assert "nathalie" not in rows[MAP_DEPARTMENT_KEY]
+    engine.dispose()

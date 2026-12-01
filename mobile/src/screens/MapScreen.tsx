@@ -30,11 +30,17 @@ import {
   commercialPalette,
   pointColor,
 } from '../map/markerStyle';
-import { assignmentChoices, type RegionAssignments, type RegionRef } from '../map/regions';
+import { METRO_REGIONS, assignmentChoices, type RegionAssignments, type RegionRef } from '../map/regions';
 import { browserAssignmentMemory } from '../map/regionMemory';
-import { loadRegionAssignments, saveRegionAssignments } from '../map/regionStore';
+import { loadRegionAssignments, saveRegionAssignments, type MapPaint } from '../map/regionStore';
+import { type DepartmentAssignments, type DepartmentRef } from '../map/departments';
 import { AdherentMapResponse, MapUnlocated, REASON_LABEL } from '../map/types';
 import { colors, spacing } from '../theme';
+
+function departmentChoiceKey(code: string, departments: DepartmentAssignments): string {
+  if (!Object.prototype.hasOwnProperty.call(departments, code)) return 'inherit';
+  return departments[code] || 'none';
+}
 
 export function MapScreen() {
   const navigation = useNavigation<any>();
@@ -58,11 +64,14 @@ export function MapScreen() {
   const [query, setQuery] = useState('');
   const [colorMode, setColorMode] = useState<ColorMode>('commercial');
   const [basemap, setBasemap] = useState<BasemapId>('light');
-  const [showDepartments, setShowDepartments] = useState(false);
+  const [showDepartments, setShowDepartments] = useState(true);
   const [clusterMarkers, setClusterMarkers] = useState(false);
   const [showRegions, setShowRegions] = useState(true);
+  const [paintTarget, setPaintTarget] = useState<'region' | 'department'>('region');
   const [regionAssignments, setRegionAssignments] = useState<RegionAssignments>({});
+  const [departmentAssignments, setDepartmentAssignments] = useState<DepartmentAssignments>({});
   const [regionTarget, setRegionTarget] = useState<RegionRef | null>(null);
+  const [departmentTarget, setDepartmentTarget] = useState<DepartmentRef | null>(null);
   const [regionNotice, setRegionNotice] = useState<string | null>(null);
   const [cluster, setCluster] = useState<ClusterPreview | null>(null);
   const [locateRequest, setLocateRequest] = useState(0);
@@ -101,11 +110,12 @@ export function MapScreen() {
       ? null
       : {
           read: () => getRegionAssignmentPayload(),
-          write: (value: RegionAssignments) => putRegionAssignmentPayload(value),
+          write: (value: MapPaint) => putRegionAssignmentPayload(value),
         };
     loadRegionAssignments({ local: browserAssignmentMemory(), remote }).then((result) => {
       if (cancel) return;
       setRegionAssignments(result.assignments);
+      setDepartmentAssignments(result.departments);
       if (result.offline) setRegionNotice('Couleurs de régions gardées sur cet appareil.');
     });
     return () => {
@@ -146,19 +156,23 @@ export function MapScreen() {
   const paletteNames = useMemo(() => {
     const names: Array<string | null | undefined> = points.map((point) => point.commercial);
     Object.values(regionAssignments).forEach((name) => names.push(name));
+    Object.values(departmentAssignments).forEach((name) => names.push(name));
     return names;
-  }, [points, regionAssignments]);
+  }, [points, regionAssignments, departmentAssignments]);
   const palette = useMemo(() => commercialPalette(paletteNames), [paletteNames]);
   const legendPoints = useMemo(() => {
     const known = new Set(points.map((point) => (point.commercial || '').trim()).filter(Boolean));
-    const extra = Object.values(regionAssignments)
+    const extra = [...Object.values(regionAssignments), ...Object.values(departmentAssignments)]
       .filter((name) => name && !known.has(name))
       .map((commercial) => ({ commercial, plateformes: [] as string[] }));
     return [...points, ...extra];
-  }, [points, regionAssignments]);
+  }, [points, regionAssignments, departmentAssignments]);
   const regionChoices = useMemo(
-    () => assignmentChoices(points.map((point) => point.commercial), regionAssignments),
-    [points, regionAssignments],
+    () => assignmentChoices(
+      [...points.map((point) => point.commercial), ...Object.values(departmentAssignments)],
+      regionAssignments,
+    ),
+    [points, regionAssignments, departmentAssignments],
   );
   const selectedPoint = points.find((point) => point.code_union === selected) || null;
   const selectedMissing = unlocated.find((row) => row.code_union === selected) || null;
@@ -185,26 +199,43 @@ export function MapScreen() {
     setFitRequest((value) => value + 1);
   };
 
-  const assignRegion = (commercial: string | null) => {
-    if (!regionTarget) return;
-    const next: RegionAssignments = { ...regionAssignments };
-    if (commercial) next[regionTarget.code] = commercial;
-    else delete next[regionTarget.code];
-    setRegionAssignments(next);
-    setRegionTarget(null);
+  const persistPaint = (assignments: RegionAssignments, departments: DepartmentAssignments) => {
+    setRegionAssignments(assignments);
+    setDepartmentAssignments(departments);
     const remote = mapDemoEnabled
       ? null
-      : { write: (value: RegionAssignments) => putRegionAssignmentPayload(value) };
+      : { write: (value: MapPaint) => putRegionAssignmentPayload(value) };
     saveRegionAssignments({
       local: browserAssignmentMemory(),
       remote,
-      assignments: next,
+      assignments,
+      departments,
     }).then((result) => {
       setRegionAssignments(result.assignments);
+      setDepartmentAssignments(result.departments);
       setRegionNotice(result.offline
         ? 'Enregistré sur cet appareil. Le partage reprendra quand le serveur répond.'
         : null);
     });
+  };
+
+  const assignRegion = (key: string) => {
+    if (!regionTarget) return;
+    const next: RegionAssignments = { ...regionAssignments };
+    if (key === 'none') delete next[regionTarget.code];
+    else next[regionTarget.code] = key;
+    setRegionTarget(null);
+    persistPaint(next, departmentAssignments);
+  };
+
+  const assignDepartment = (key: string) => {
+    if (!departmentTarget) return;
+    const next: DepartmentAssignments = { ...departmentAssignments };
+    if (key === 'inherit') delete next[departmentTarget.code];
+    else if (key === 'none') next[departmentTarget.code] = '';
+    else next[departmentTarget.code] = key;
+    setDepartmentTarget(null);
+    persistPaint(regionAssignments, next);
   };
 
   return (
@@ -304,12 +335,22 @@ export function MapScreen() {
             basemap={basemap}
             showDepartments={showDepartments}
             showRegions={showRegions}
+            paintTarget={paintTarget}
             regionAssignments={regionAssignments}
+            departmentAssignments={departmentAssignments}
             selectedRegionCode={regionTarget?.code || null}
+            selectedDepartmentCode={departmentTarget?.code || null}
             onRegionPress={(region) => {
               setCluster(null);
+              setDepartmentTarget(null);
               setCouches(viewLayers(couches));
               setRegionTarget(region);
+            }}
+            onDepartmentPress={(department) => {
+              setCluster(null);
+              setRegionTarget(null);
+              setCouches(viewLayers(couches));
+              setDepartmentTarget(department);
             }}
             locateRequest={locateRequest}
             fitRequest={fitRequest}
@@ -409,6 +450,29 @@ export function MapScreen() {
         <View style={[styles.modeBar, { bottom: dockBottom + 36 }]} pointerEvents="box-none">
           <View style={styles.modeSwitch}>
             <Pressable
+              style={[styles.modeBtn, paintTarget === 'region' && styles.modeOn]}
+              onPress={() => setPaintTarget('region')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: paintTarget === 'region' }}
+              accessibilityLabel="Colorer une région entière"
+            >
+              <Text style={paintTarget === 'region' ? styles.modeTextOn : styles.modeText}>Régions</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.modeBtn, paintTarget === 'department' && styles.modeOn]}
+              onPress={() => {
+                setPaintTarget('department');
+                setShowDepartments(true);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: paintTarget === 'department' }}
+              accessibilityLabel="Colorer un seul département"
+            >
+              <Text style={paintTarget === 'department' ? styles.modeTextOn : styles.modeText}>Départements</Text>
+            </Pressable>
+          </View>
+          <View style={styles.modeSwitch}>
+            <Pressable
               style={[styles.modeBtn, !clusterMarkers && styles.modeOn]}
               onPress={() => setClusterMarkers(false)}
               accessibilityRole="button"
@@ -472,6 +536,7 @@ export function MapScreen() {
       {regionTarget ? (
         <RegionAssignSheet
           regionName={regionTarget.nom}
+          note="Couleur de toute la région. Un département peut ensuite avoir la sienne. Le commercial des adhérents ne change pas."
           selectedKey={regionAssignments[regionTarget.code] || 'none'}
           choices={[
             { key: 'none', label: 'Aucun', color: null },
@@ -483,6 +548,28 @@ export function MapScreen() {
           ]}
           onPick={assignRegion}
           onClose={() => setRegionTarget(null)}
+        />
+      ) : null}
+      {departmentTarget ? (
+        <RegionAssignSheet
+          regionName={`${departmentTarget.code} · ${departmentTarget.nom}`}
+          note={`Dans ${METRO_REGIONS.find((item) => item.code === departmentTarget.region)?.nom || 'sa région'}. Seulement ce département. Le commercial des adhérents ne change pas.`}
+          selectedKey={departmentChoiceKey(departmentTarget.code, departmentAssignments)}
+          choices={[
+            {
+              key: 'inherit',
+              label: 'Comme la région',
+              color: palette.get(regionAssignments[departmentTarget.region] || '') || null,
+            },
+            { key: 'none', label: 'Aucun', color: null },
+            ...regionChoices.map((name) => ({
+              key: name,
+              label: name,
+              color: palette.get(name) || '#64748B',
+            })),
+          ]}
+          onPick={assignDepartment}
+          onClose={() => setDepartmentTarget(null)}
         />
       ) : null}
 
@@ -685,6 +772,7 @@ const styles = StyleSheet.create({
     right: 56,
     zIndex: 7,
     alignItems: 'center',
+    gap: 6,
   },
   modeSwitch: {
     flexDirection: 'row',
