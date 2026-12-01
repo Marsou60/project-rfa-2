@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  COMMERCIAL_COLORS,
   DOT_MAX,
   DOT_MIN,
   PLATFORM_COLORS,
@@ -83,12 +82,20 @@ test('la couleur commercial ne dépend pas de l ordre des points', () => {
   assert.equal(forward.get('Camille Martin'), backward.get('Camille Martin'));
   assert.equal(forward.get('Inès Morel'), backward.get('Inès Morel'));
   assert.equal(forward.get('Non renseigné'), backward.get('Non renseigné'));
-  assert.notEqual(forward.get('Camille Martin'), forward.get('Inès Morel'));
-  assert.equal(forward.get('Camille Martin'), COMMERCIAL_COLORS[0]);
+  assert.equal(forward.get('Camille Martin'), commercialPalette(['Camille Martin']).get('Camille Martin'));
+
+  const withTeam = commercialPalette(['Mehdi Charrouti', 'Rayane', ...names]);
+  assert.equal(withTeam.get('Camille Martin'), forward.get('Camille Martin'));
+  assert.equal(withTeam.get('Inès Morel'), forward.get('Inès Morel'));
+  assert.equal(withTeam.get('Mehdi Charrouti'), commercialPalette(['Mehdi Charrouti']).get('Mehdi Charrouti'));
 
   const points = names.map((commercial) => ({ commercial, plateformes: ['ACR'] }));
-  const legend = legendEntries(points, 'commercial').map((entry) => entry.label);
-  assert.deepEqual(legend, ['Camille Martin', 'Inès Morel', 'Non renseigné']);
+  const legend = legendEntries(points, 'commercial', withTeam);
+  assert.deepEqual(legend.map((entry) => entry.label), ['Camille Martin', 'Inès Morel', 'Non renseigné']);
+  legend.forEach((entry) => {
+    assert.equal(entry.color, withTeam.get(entry.label));
+    assert.equal(entry.color, pointColor({ commercial: entry.label }, 'commercial', withTeam));
+  });
   assert.deepEqual(
     legendEntries(points, 'plateforme').map((entry) => entry.label),
     ['ACR'],

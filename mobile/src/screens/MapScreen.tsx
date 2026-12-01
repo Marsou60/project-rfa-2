@@ -376,6 +376,7 @@ export function MapScreen() {
           <MapLegend
             points={visible}
             colorPoints={legendPoints}
+            palette={palette}
             mode={colorMode}
             open={legendOpen}
             clustered={clusterMarkers}

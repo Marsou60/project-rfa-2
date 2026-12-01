@@ -98,6 +98,13 @@ export function commercialKey(name?: string | null): string {
   return label || MISSING_LABEL;
 }
 
+/** Même nom, même couleur, que la liste s'allonge ou change d'ordre. */
+function colorForCommercial(label: string): string {
+  let hash = 0;
+  for (const char of label) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return COMMERCIAL_COLORS[hash % COMMERCIAL_COLORS.length];
+}
+
 export function commercialPalette(names: Array<string | null | undefined>): Map<string, string> {
   const labels = new Set<string>();
   names.forEach((name) => labels.add(commercialKey(name)));
@@ -107,8 +114,8 @@ export function commercialPalette(names: Array<string | null | undefined>): Map<
     return a.localeCompare(b, 'fr');
   });
   const palette = new Map<string, string>();
-  ordered.forEach((label, index) => {
-    palette.set(label, COMMERCIAL_COLORS[index % COMMERCIAL_COLORS.length]);
+  ordered.forEach((label) => {
+    palette.set(label, colorForCommercial(label));
   });
   return palette;
 }
@@ -122,10 +129,18 @@ export function pointColor(point: StylePoint, mode: ColorMode, palette: Map<stri
   return PLATFORM_COLORS[platform] || extraColor(platform);
 }
 
-export function legendEntries(points: StylePoint[], mode: ColorMode): { label: string; color: string }[] {
+export function legendEntries(
+  points: StylePoint[],
+  mode: ColorMode,
+  palette?: Map<string, string>,
+): { label: string; color: string }[] {
   if (mode === 'commercial') {
-    const palette = commercialPalette(points.map((point) => point.commercial));
-    return Array.from(palette.entries()).map(([label, color]) => ({ label, color }));
+    const own = commercialPalette(points.map((point) => point.commercial));
+    const colors = palette ?? own;
+    return Array.from(own.keys()).map((label) => ({
+      label,
+      color: colors.get(label) || own.get(label) || '#64748B',
+    }));
   }
   const seen = new Set<string>();
   points.forEach((point) => {
