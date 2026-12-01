@@ -63,5 +63,10 @@ def test_cergy_pdfs_append_one_avenant_page():
     assert "Avenant Delphi" in last
     assert "M0041" in last and "M0306" in last
     assert "Freinage" in last and "PSD" in last
+    assert "Il remplace les deux barèmes séparés" in last.replace("\n", " ")
+    assert "du contrat Adhérents 2026" in last.replace("\n", " ")
+    lowered = last.lower()
+    for forbidden in ("autres adhérents", "autres adherents", "ce seul compte", "autres comptes"):
+        assert forbidden not in lowered
     for rate in ("4", "6", "8", "9"):
         assert rate in last
