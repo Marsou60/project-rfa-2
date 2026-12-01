@@ -12,13 +12,14 @@ import {
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { dismissCouche, readCouches, writeCouches } from '../navigation/couches';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getAdherentMap } from '../api/map';
+import { getAdherentMap, getRegionAssignmentPayload, putRegionAssignmentPayload } from '../api/map';
 import { FranceMap } from '../components/FranceMap';
 import { Icon } from '../components/Icon';
 import { MapClusterCard } from '../components/MapClusterCard';
 import { MapCompactCard } from '../components/MapCompactCard';
 import { MapDetailSheet } from '../components/MapDetailSheet';
 import { MapLegend } from '../components/MapLegend';
+import { RegionAssignSheet } from '../components/RegionAssignSheet';
 import { BasemapId, FitTarget } from '../map/chrome';
 import { DEMO_MAP } from '../map/demoData';
 import { mapDemoEnabled } from '../map/demoMode';
@@ -29,6 +30,9 @@ import {
   commercialPalette,
   pointColor,
 } from '../map/markerStyle';
+import { assignmentChoices, type RegionAssignments, type RegionRef } from '../map/regions';
+import { browserAssignmentMemory } from '../map/regionMemory';
+import { loadRegionAssignments, saveRegionAssignments } from '../map/regionStore';
 import { AdherentMapResponse, MapUnlocated, REASON_LABEL } from '../map/types';
 import { colors, spacing } from '../theme';
 
@@ -43,18 +47,23 @@ export function MapScreen() {
   const filtersOpen = couches.includes('filtres');
   const showMissing = couches.includes('sans-position');
   const fullscreen = couches.includes('plein-ecran');
-  const legendOpen = couches.includes('legende');
+  const [legendOpen, setLegendOpen] = useState(true);
   const setCouches = (next: string[]) => writeCouches(navigation, couches, next);
-  const viewLayers = (list: string[]) => list.filter((item) => item === 'plein-ecran' || item === 'legende');
+  const viewLayers = (list: string[]) => list.filter((item) => item === 'plein-ecran');
   const [payload, setPayload] = useState<AdherentMapResponse | null>(mapDemoEnabled ? DEMO_MAP : null);
   const [loading, setLoading] = useState(!mapDemoEnabled);
   const [error, setError] = useState<string | null>(null);
   const [supplier, setSupplier] = useState<string | null>(null);
   const [nearOnly, setNearOnly] = useState(false);
   const [query, setQuery] = useState('');
-  const [colorMode, setColorMode] = useState<ColorMode>('plateforme');
+  const [colorMode, setColorMode] = useState<ColorMode>('commercial');
   const [basemap, setBasemap] = useState<BasemapId>('light');
   const [showDepartments, setShowDepartments] = useState(false);
+  const [clusterMarkers, setClusterMarkers] = useState(false);
+  const [showRegions, setShowRegions] = useState(true);
+  const [regionAssignments, setRegionAssignments] = useState<RegionAssignments>({});
+  const [regionTarget, setRegionTarget] = useState<RegionRef | null>(null);
+  const [regionNotice, setRegionNotice] = useState<string | null>(null);
   const [cluster, setCluster] = useState<ClusterPreview | null>(null);
   const [locateRequest, setLocateRequest] = useState(0);
   const [fitRequest, setFitRequest] = useState(0);
@@ -63,6 +72,7 @@ export function MapScreen() {
   const [zoomCodes, setZoomCodes] = useState<string[]>([]);
   const [locateMessage, setLocateMessage] = useState<string | null>(null);
   const [deptMessage, setDeptMessage] = useState<string | null>(null);
+  const [regionMapMessage, setRegionMapMessage] = useState<string | null>(null);
 
   const load = () => {
     if (mapDemoEnabled) {
@@ -83,6 +93,24 @@ export function MapScreen() {
 
   useEffect(() => {
     load();
+  }, []);
+
+  useEffect(() => {
+    let cancel = false;
+    const remote = mapDemoEnabled
+      ? null
+      : {
+          read: () => getRegionAssignmentPayload(),
+          write: (value: RegionAssignments) => putRegionAssignmentPayload(value),
+        };
+    loadRegionAssignments({ local: browserAssignmentMemory(), remote }).then((result) => {
+      if (cancel) return;
+      setRegionAssignments(result.assignments);
+      if (result.offline) setRegionNotice('Couleurs de régions gardées sur cet appareil.');
+    });
+    return () => {
+      cancel = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -115,9 +143,22 @@ export function MapScreen() {
     () => filterPoints(points, { supplier, nearOnly, query }),
     [points, supplier, nearOnly, query],
   );
-  const palette = useMemo(
-    () => commercialPalette(visible.map((point) => point.commercial)),
-    [visible],
+  const paletteNames = useMemo(() => {
+    const names: Array<string | null | undefined> = points.map((point) => point.commercial);
+    Object.values(regionAssignments).forEach((name) => names.push(name));
+    return names;
+  }, [points, regionAssignments]);
+  const palette = useMemo(() => commercialPalette(paletteNames), [paletteNames]);
+  const legendPoints = useMemo(() => {
+    const known = new Set(points.map((point) => (point.commercial || '').trim()).filter(Boolean));
+    const extra = Object.values(regionAssignments)
+      .filter((name) => name && !known.has(name))
+      .map((commercial) => ({ commercial, plateformes: [] as string[] }));
+    return [...points, ...extra];
+  }, [points, regionAssignments]);
+  const regionChoices = useMemo(
+    () => assignmentChoices(points.map((point) => point.commercial), regionAssignments),
+    [points, regionAssignments],
   );
   const selectedPoint = points.find((point) => point.code_union === selected) || null;
   const selectedMissing = unlocated.find((row) => row.code_union === selected) || null;
@@ -142,6 +183,28 @@ export function MapScreen() {
   const askFit = (target: FitTarget) => {
     setFitTarget(target);
     setFitRequest((value) => value + 1);
+  };
+
+  const assignRegion = (commercial: string | null) => {
+    if (!regionTarget) return;
+    const next: RegionAssignments = { ...regionAssignments };
+    if (commercial) next[regionTarget.code] = commercial;
+    else delete next[regionTarget.code];
+    setRegionAssignments(next);
+    setRegionTarget(null);
+    const remote = mapDemoEnabled
+      ? null
+      : { write: (value: RegionAssignments) => putRegionAssignmentPayload(value) };
+    saveRegionAssignments({
+      local: browserAssignmentMemory(),
+      remote,
+      assignments: next,
+    }).then((result) => {
+      setRegionAssignments(result.assignments);
+      setRegionNotice(result.offline
+        ? 'Enregistré sur cet appareil. Le partage reprendra quand le serveur répond.'
+        : null);
+    });
   };
 
   return (
@@ -210,6 +273,8 @@ export function MapScreen() {
       ) : null}
       {locateMessage ? <Text style={styles.banner} accessibilityRole="alert">{locateMessage}</Text> : null}
       {deptMessage ? <Text style={styles.banner}>{deptMessage}</Text> : null}
+      {regionMapMessage ? <Text style={styles.banner}>{regionMapMessage}</Text> : null}
+      {regionNotice ? <Text style={styles.banner}>{regionNotice}</Text> : null}
 
       <View style={styles.mapWrap}>
         {loading && points.length === 0 ? (
@@ -220,19 +285,32 @@ export function MapScreen() {
             selectedCode={selected}
             onSelect={(code) => {
               setCluster(null);
+              setRegionTarget(null);
               setCouches([...viewLayers(couches), `carte:${code}`]);
             }}
             onBackgroundPress={() => {
               setCluster(null);
+              setRegionTarget(null);
               setCouches(viewLayers(couches));
             }}
             onCluster={(preview) => {
+              setRegionTarget(null);
               setCluster(preview);
               setCouches([...viewLayers(couches), 'groupe']);
             }}
+            clusterMarkers={clusterMarkers}
+            paletteNames={paletteNames}
             colorMode={colorMode}
             basemap={basemap}
             showDepartments={showDepartments}
+            showRegions={showRegions}
+            regionAssignments={regionAssignments}
+            selectedRegionCode={regionTarget?.code || null}
+            onRegionPress={(region) => {
+              setCluster(null);
+              setCouches(viewLayers(couches));
+              setRegionTarget(region);
+            }}
             locateRequest={locateRequest}
             fitRequest={fitRequest}
             fitTarget={fitTarget}
@@ -241,18 +319,18 @@ export function MapScreen() {
             dockBottom={dockBottom}
             onLocateMessage={setLocateMessage}
             onDepartmentMessage={setDeptMessage}
+            onRegionMessage={setRegionMapMessage}
           />
         )}
 
         <View style={[styles.legendFloat, { top: 8 }]} pointerEvents="box-none">
           <MapLegend
             points={visible}
+            colorPoints={legendPoints}
             mode={colorMode}
             open={legendOpen}
-            onToggle={() => {
-              if (legendOpen) dismissCouche(navigation, route.params, 'legende');
-              else setCouches([...couches, 'legende']);
-            }}
+            clustered={clusterMarkers}
+            onToggle={() => setLegendOpen((value) => !value)}
           />
         </View>
 
@@ -300,6 +378,12 @@ export function MapScreen() {
             onPress={() => setBasemap((value) => (value === 'dark' ? 'light' : 'dark'))}
           />
           <RoundTool
+            icon="flag"
+            label={showRegions ? 'Masquer les régions' : 'Afficher les régions'}
+            active={showRegions}
+            onPress={() => setShowRegions((value) => !value)}
+          />
+          <RoundTool
             icon="layers"
             label="Départements"
             active={showDepartments}
@@ -322,6 +406,29 @@ export function MapScreen() {
           </View>
         ) : null}
 
+        <View style={[styles.modeBar, { bottom: dockBottom + 36 }]} pointerEvents="box-none">
+          <View style={styles.modeSwitch}>
+            <Pressable
+              style={[styles.modeBtn, !clusterMarkers && styles.modeOn]}
+              onPress={() => setClusterMarkers(false)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: !clusterMarkers }}
+              accessibilityLabel="Afficher chaque adhérent"
+            >
+              <Text style={!clusterMarkers ? styles.modeTextOn : styles.modeText}>Adhérents</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.modeBtn, clusterMarkers && styles.modeOn]}
+              onPress={() => setClusterMarkers(true)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: clusterMarkers }}
+              accessibilityLabel="Regrouper les points proches"
+            >
+              <Text style={clusterMarkers ? styles.modeTextOn : styles.modeText}>Regrouper</Text>
+            </Pressable>
+          </View>
+        </View>
+
         <View style={[styles.dock, { paddingBottom: fullscreen ? Math.max(insets.bottom, 8) : 8 }]} pointerEvents="box-none">
           {cluster && !sheetCode ? (
             <MapClusterCard
@@ -340,7 +447,7 @@ export function MapScreen() {
               point={selectedPoint}
               missing={selectedPoint ? null : selectedMissing}
               color={pointColor(selectedPoint || selectedMissing || {}, colorMode, palette)}
-              showCommercial={colorMode === 'commercial'}
+              showCommercial
               onClose={() => dismissCouche(navigation, route.params, `carte:${selected}`)}
               onOpenFiche={() => {
                 if (!selected) return;
@@ -361,6 +468,23 @@ export function MapScreen() {
           />
         ) : null}
       </View>
+
+      {regionTarget ? (
+        <RegionAssignSheet
+          regionName={regionTarget.nom}
+          selectedKey={regionAssignments[regionTarget.code] || 'none'}
+          choices={[
+            { key: 'none', label: 'Aucun', color: null },
+            ...regionChoices.map((name) => ({
+              key: name,
+              label: name,
+              color: palette.get(name) || '#64748B',
+            })),
+          ]}
+          onPick={assignRegion}
+          onClose={() => setRegionTarget(null)}
+        />
+      ) : null}
 
       <MissingModal
         visible={showMissing}
@@ -555,6 +679,32 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 8,
   },
+  modeBar: {
+    position: 'absolute',
+    left: 0,
+    right: 56,
+    zIndex: 7,
+    alignItems: 'center',
+  },
+  modeSwitch: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(15, 22, 36, 0.94)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    padding: 3,
+    gap: 2,
+  },
+  modeBtn: {
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeOn: { backgroundColor: colors.orange },
+  modeText: { color: colors.white, fontWeight: '800', fontSize: 13 },
+  modeTextOn: { color: colors.bg, fontWeight: '800', fontSize: 13 },
   round: {
     width: 44,
     height: 44,

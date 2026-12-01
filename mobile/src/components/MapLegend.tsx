@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   ColorMode,
   DOT_MIN,
+  StylePoint,
   caExtent,
   legendEntries,
   markerDiameter,
@@ -14,13 +15,15 @@ import { Icon } from './Icon';
 
 type Props = {
   points: MapPoint[];
+  colorPoints?: StylePoint[];
   mode: ColorMode;
   open: boolean;
+  clustered?: boolean;
   onToggle: () => void;
 };
 
-export function MapLegend({ points, mode, open, onToggle }: Props) {
-  const entries = legendEntries(points, mode);
+export function MapLegend({ points, colorPoints, mode, open, clustered = false, onToggle }: Props) {
+  const entries = legendEntries(colorPoints || points, mode);
   const extent = caExtent(points.map((point) => point.ca));
   const samples = extent.max > extent.min
     ? [
@@ -46,7 +49,7 @@ export function MapLegend({ points, mode, open, onToggle }: Props) {
       </Pressable>
       {open ? (
         <View style={styles.body}>
-          <View style={styles.swatches}>
+          <ScrollView style={styles.swatchScroll} contentContainerStyle={styles.swatches}>
             {entries.length === 0 ? <Text style={styles.note}>Aucun point pour cette couleur.</Text> : null}
             {entries.map((entry) => (
               <View key={entry.label} style={styles.swatchRow}>
@@ -54,20 +57,24 @@ export function MapLegend({ points, mode, open, onToggle }: Props) {
                 <Text style={styles.label}>{entry.label}</Text>
               </View>
             ))}
-          </View>
+          </ScrollView>
           <Text style={styles.note}>
             {mode === 'plateforme' ? 'Couleur du fournisseur principal. ' : 'Couleur du commercial. '}
-            Taille selon √CA
-            {extent.max > 0 ? `, de ${fmtEuro(extent.min)} à ${fmtEuro(extent.max)}` : ''}
+            {clustered
+              ? 'Les pastilles oranges regroupent les adhérents proches.'
+              : 'Un point par adhérent. Zoomez pour les séparer.'}
+            {clustered ? ` Taille selon √CA${extent.max > 0 ? `, de ${fmtEuro(extent.min)} à ${fmtEuro(extent.max)}` : ''}` : ''}
           </Text>
-          <View style={styles.sizes}>
-            {samples.map((sample) => (
-              <View key={sample.label} style={styles.sizeItem}>
-                <View style={[styles.sizeDot, { width: sample.px, height: sample.px, borderRadius: sample.px / 2 }]} />
-                <Text style={styles.note}>{sample.label}</Text>
-              </View>
-            ))}
-          </View>
+          {clustered ? (
+            <View style={styles.sizes}>
+              {samples.map((sample) => (
+                <View key={sample.label} style={styles.sizeItem}>
+                  <View style={[styles.sizeDot, { width: sample.px, height: sample.px, borderRadius: sample.px / 2 }]} />
+                  <Text style={styles.note}>{sample.label}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -89,6 +96,7 @@ const styles = StyleSheet.create({
   title: { color: colors.white, fontWeight: '800', fontSize: 13 },
   body: { gap: 6, paddingBottom: 4 },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  swatchScroll: { maxHeight: 168 },
   swatchRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: '#fff' },
   label: { color: colors.text, fontSize: 12, fontWeight: '700' },

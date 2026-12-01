@@ -23,6 +23,22 @@ function project(lat: number, lng: number, zoom: number) {
  * Regroupe les points proches en cases écran. Plus on zoome, plus les cases
  * rétrécissent : les bulles se séparent.
  */
+/**
+ * `cluster` faux : un marqueur par adhérent, même zoomé loin.
+ * `cluster` vrai : les bulles de comptage actuelles.
+ */
+export function groupMapPoints<T extends ClusterInput>(
+  items: T[],
+  zoom: number,
+  cluster: boolean,
+  radiusPx = 48,
+): Cluster<T>[] {
+  if (!cluster) {
+    return items.map((item) => ({ lat: item.lat, lng: item.lng, items: [item] }));
+  }
+  return clusterItems(items, zoom, radiusPx);
+}
+
 export function clusterItems<T extends ClusterInput>(
   items: T[],
   zoom: number,

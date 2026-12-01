@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { clusterItems } from '../map/cluster';
+import { groupMapPoints } from '../map/cluster';
 import { FranceMapProps } from '../map/chrome';
 import {
   HIT_PX,
@@ -8,7 +8,9 @@ import {
   commercialPalette,
   markerDiameter,
   pointColor,
+  soloMarkerRadius,
 } from '../map/markerStyle';
+import { featureRegion, regionPathStyle } from '../map/regions';
 import { MapPoint } from '../map/types';
 
 const FRANCE_BOUNDS: [[number, number], [number, number]] = [[41.2, -5.2], [51.15, 8.4]];
@@ -21,29 +23,54 @@ const TILES = {
   dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
 };
 
-const ATTRIBUTION = '&copy; Esri, HERE, Garmin, FAO, NOAA, USGS';
+const ATTRIBUTION = '&copy; Esri, HERE, Garmin, FAO, NOAA, USGS | Régions : france-geojson';
 
 let departmentsData: unknown = null;
 let departmentsPromise: Promise<unknown> | null = null;
+let regionsData: unknown = null;
+let regionsPromise: Promise<unknown> | null = null;
+
+function loadCached(url: string, read: () => { data: unknown; promise: Promise<unknown> | null }, write: (data: unknown, promise: Promise<unknown> | null) => void) {
+  const current = read();
+  if (current.data) return Promise.resolve(current.data);
+  if (current.promise) return current.promise;
+  const promise = fetch(url)
+    .then((response) => {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json();
+    })
+    .then((data) => {
+      write(data, promise);
+      return data;
+    })
+    .catch((error) => {
+      write(read().data, null);
+      throw error;
+    });
+  write(current.data, promise);
+  return promise;
+}
 
 function loadDepartments() {
-  if (departmentsData) return Promise.resolve(departmentsData);
-  if (!departmentsPromise) {
-    departmentsPromise = fetch('/departements.geojson')
-      .then((response) => {
-        if (!response.ok) throw new Error(String(response.status));
-        return response.json();
-      })
-      .then((data) => {
-        departmentsData = data;
-        return data;
-      })
-      .catch((error) => {
-        departmentsPromise = null;
-        throw error;
-      });
-  }
-  return departmentsPromise;
+  return loadCached(
+    '/departements.geojson',
+    () => ({ data: departmentsData, promise: departmentsPromise }),
+    (data, promise) => {
+      departmentsData = data;
+      departmentsPromise = promise;
+    },
+  );
+}
+
+function loadRegions() {
+  return loadCached(
+    '/regions.geojson',
+    () => ({ data: regionsData, promise: regionsPromise }),
+    (data, promise) => {
+      regionsData = data;
+      regionsPromise = promise;
+    },
+  );
 }
 
 function departmentStyle(dark: boolean) {
@@ -105,6 +132,14 @@ function ensureMapStyles() {
     }
     .leaflet-container.adh-map { font-family: system-ui, sans-serif; background: #e4e4e4; z-index: 1; }
     .leaflet-container.adh-map.is-dark { background: #2b2b2b; }
+    .leaflet-tooltip.adh-tip {
+      background: #0f1624; color: #fff; border: 1px solid #334155; border-radius: 10px;
+      padding: 6px 8px; box-shadow: 0 4px 14px rgba(0,0,0,.35);
+    }
+    .leaflet-tooltip.adh-tip .adh-tip-name { display: block; font-weight: 800; font-size: 13px; }
+    .leaflet-tooltip.adh-tip .adh-tip-who { display: block; margin-top: 2px; font-size: 12px; color: #cbd5e1; }
+    .leaflet-tooltip-top.adh-tip::before { border-top-color: #0f1624; }
+    .leaflet-regions-pane path { cursor: pointer; }
     .leaflet-bottom.leaflet-right { margin: 0 8px var(--adh-dock, 12px) 0 !important; }
     .leaflet-bottom.leaflet-left { margin: 0 0 var(--adh-dock, 12px) 8px !important; }
     .leaflet-control-attribution { font-size: 11px; background: rgba(255,255,255,.85); }
@@ -122,9 +157,15 @@ export function FranceMap({
   onSelect,
   onBackgroundPress,
   onCluster,
+  clusterMarkers = false,
+  paletteNames,
   colorMode = 'plateforme',
   basemap = 'light',
   showDepartments = false,
+  showRegions = true,
+  regionAssignments = {},
+  selectedRegionCode = null,
+  onRegionPress,
   locateRequest = 0,
   fitRequest = 0,
   fitTarget = 'france',
@@ -133,18 +174,22 @@ export function FranceMap({
   dockBottom = 12,
   onLocateMessage,
   onDepartmentMessage,
+  onRegionMessage,
 }: FranceMapProps) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const mapRef = useRef<any>(null);
   const groupRef = useRef<any>(null);
   const tilesRef = useRef<any>(null);
   const deptRef = useRef<any>(null);
+  const regionsRef = useRef<any>(null);
   const userRef = useRef<any>(null);
   const onSelectRef = useRef(onSelect);
   const onBackgroundRef = useRef(onBackgroundPress);
   const onClusterRef = useRef(onCluster);
   const onLocateMessageRef = useRef(onLocateMessage);
   const onDepartmentMessageRef = useRef(onDepartmentMessage);
+  const onRegionMessageRef = useRef(onRegionMessage);
+  const onRegionPressRef = useRef(onRegionPress);
   const pointsRef = useRef(points);
   const basemapRef = useRef(basemap);
   const dockRef = useRef(dockBottom);
@@ -153,6 +198,8 @@ export function FranceMap({
   onClusterRef.current = onCluster;
   onLocateMessageRef.current = onLocateMessage;
   onDepartmentMessageRef.current = onDepartmentMessage;
+  onRegionMessageRef.current = onRegionMessage;
+  onRegionPressRef.current = onRegionPress;
   pointsRef.current = points;
   basemapRef.current = basemap;
   dockRef.current = dockBottom;
@@ -175,6 +222,10 @@ export function FranceMap({
         zoomSnap: 0.5,
       });
       L.control.zoom({ position: 'bottomright' }).addTo(map);
+      if (!map.getPane('regions')) {
+        const pane = map.createPane('regions');
+        pane.style.zIndex = '350';
+      }
       const kind = basemapRef.current === 'dark' ? 'dark' : 'light';
       host.classList.toggle('is-dark', kind === 'dark');
       tilesRef.current = L.tileLayer(TILES[kind], {
@@ -186,7 +237,7 @@ export function FranceMap({
       groupRef.current = L.layerGroup().addTo(map);
       map.on('click', (event: any) => {
         const target = event?.originalEvent?.target as HTMLElement | undefined;
-        if (target?.closest?.('.leaflet-control, .adh-hit, .adh-bubble')) return;
+        if (target?.closest?.('.leaflet-control, .adh-hit, .adh-bubble, .leaflet-interactive, .leaflet-marker-icon')) return;
         onBackgroundRef.current?.();
       });
       mapRef.current = map;
@@ -216,6 +267,7 @@ export function FranceMap({
       groupRef.current = null;
       tilesRef.current = null;
       deptRef.current = null;
+      regionsRef.current = null;
       userRef.current = null;
     };
   }, [host]);
@@ -237,11 +289,41 @@ export function FranceMap({
       if (gen !== generation) return;
       const L = leaflet.default;
       group.clearLayers();
-      const palette = commercialPalette(points.map((point) => point.commercial));
+      const names = paletteNames && paletteNames.length
+        ? paletteNames
+        : points.map((point) => point.commercial);
+      const palette = commercialPalette(names);
       const extent = caExtent(points.map((point) => point.ca));
       const zoom = map.getZoom();
-      clusterItems(points, zoom).forEach((cluster) => {
-        if (cluster.items.length === 1) {
+      const coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)')?.matches;
+      groupMapPoints(points, zoom, clusterMarkers).forEach((cluster) => {
+        if (!clusterMarkers || cluster.items.length === 1) {
+          if (!clusterMarkers) {
+            const point = cluster.items[0];
+            const selected = point.code_union === selectedCode;
+            const color = pointColor(point, colorMode, palette);
+            const marker = L.circleMarker([point.lat, point.lng], {
+              radius: soloMarkerRadius(coarse, selected),
+              color: selected ? '#F97316' : '#ffffff',
+              weight: selected ? 3 : 2,
+              fillColor: color,
+              fillOpacity: 1,
+              bubblingMouseEvents: false,
+            });
+            const who = (point.commercial || '').trim() || 'Commercial non renseigné';
+            if (!coarse) {
+              marker.bindTooltip(
+                `<span class="adh-tip-name">${esc(point.nom)}</span><span class="adh-tip-who">${esc(who)}</span>`,
+                { className: 'adh-tip', direction: 'top', offset: [0, -4], opacity: 1 },
+              );
+            }
+            marker.on('click', (event: any) => {
+              L.DomEvent.stopPropagation(event);
+              onSelectRef.current(point.code_union);
+            });
+            group.addLayer(marker);
+            return;
+          }
           const point = cluster.items[0];
           const selected = point.code_union === selectedCode;
           const size = markerDiameter(point.ca, extent);
@@ -250,9 +332,14 @@ export function FranceMap({
             className: 'leaflet-div-icon adh-icon',
             iconSize: [HIT_PX, HIT_PX],
             iconAnchor: [HIT_PX / 2, HIT_PX / 2],
-            html: `<button type="button" class="adh-hit${selected ? ' is-selected' : ''}" aria-label="${esc(pointLabel(point))}"><span class="adh-dot" style="width:${size}px;height:${size}px;background:${color}"></span></button>`,
+            html: `<button type="button" class="adh-hit${selected ? ' is-selected' : ''}" aria-label="${esc(pointLabel(point))}, ${esc((point.commercial || '').trim() || 'Commercial non renseigné')}"><span class="adh-dot" style="width:${size}px;height:${size}px;background:${color}"></span></button>`,
           });
           const marker = L.marker([point.lat, point.lng], { icon });
+          const who = (point.commercial || '').trim() || 'Commercial non renseigné';
+          marker.bindTooltip(
+            `<span class="adh-tip-name">${esc(point.nom)}</span><span class="adh-tip-who">${esc(who)}</span>`,
+            { className: 'adh-tip', direction: 'top', offset: [0, -8], opacity: 1 },
+          );
           marker.on('click', (event: any) => {
             event?.originalEvent?.stopPropagation?.();
             onSelectRef.current(point.code_union);
@@ -297,7 +384,7 @@ export function FranceMap({
       detach?.();
       host?.removeEventListener('adh-map-ready', bind);
     };
-  }, [host, points, selectedCode, colorMode]);
+  }, [host, points, selectedCode, colorMode, clusterMarkers, paletteNames]);
 
   useEffect(() => {
     let cancel = false;
@@ -366,6 +453,72 @@ export function FranceMap({
       host?.removeEventListener('adh-map-ready', apply);
     };
   }, [showDepartments, host]);
+
+  useEffect(() => {
+    let cancel = false;
+    const apply = async () => {
+      const map = mapRef.current;
+      if (!map) return;
+      if (!showRegions) {
+        if (regionsRef.current) {
+          map.removeLayer(regionsRef.current);
+          regionsRef.current = null;
+        }
+        onRegionMessageRef.current?.(null);
+        return;
+      }
+      onRegionMessageRef.current?.(regionsData ? null : 'Chargement des régions…');
+      try {
+        const data = await loadRegions();
+        if (cancel || !mapRef.current) return;
+        const leaflet = await import('leaflet');
+        const L = leaflet.default;
+        if (!map.getPane('regions')) {
+          const pane = map.createPane('regions');
+          pane.style.zIndex = '350';
+        }
+        if (regionsRef.current) map.removeLayer(regionsRef.current);
+        const names = paletteNames && paletteNames.length
+          ? paletteNames
+          : pointsRef.current.map((point) => point.commercial);
+        const palette = commercialPalette(names);
+        const dark = basemapRef.current === 'dark';
+        regionsRef.current = L.geoJSON(data as any, {
+          pane: 'regions',
+          bubblingMouseEvents: false,
+          style: (feature: any) => {
+            const region = featureRegion(feature?.properties);
+            if (!region) return { opacity: 0, fillOpacity: 0 };
+            return regionPathStyle(
+              region.code,
+              regionAssignments,
+              palette,
+              dark,
+              region.code === selectedRegionCode,
+            );
+          },
+          onEachFeature: (feature: any, layer: any) => {
+            const region = featureRegion(feature?.properties);
+            if (!region) return;
+            layer.options.bubblingMouseEvents = false;
+            layer.on('click', (event: any) => {
+              L.DomEvent.stopPropagation(event);
+              onRegionPressRef.current?.(region);
+            });
+          },
+        }).addTo(map);
+        onRegionMessageRef.current?.(null);
+      } catch {
+        if (!cancel) onRegionMessageRef.current?.('Contours des régions indisponibles.');
+      }
+    };
+    if (mapRef.current) apply();
+    else if (host) host.addEventListener('adh-map-ready', apply);
+    return () => {
+      cancel = true;
+      host?.removeEventListener('adh-map-ready', apply);
+    };
+  }, [showRegions, host, regionAssignments, selectedRegionCode, paletteNames, basemap]);
 
   useEffect(() => {
     if (!locateRequest) return undefined;

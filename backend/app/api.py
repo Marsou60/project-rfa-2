@@ -6725,6 +6725,38 @@ def map_adherents(user: User = Depends(require_staff)):
         raise HTTPException(status_code=500, detail="Carte indisponible.")
 
 
+@router.get("/map/region-assignments")
+def get_map_region_assignments(
+    _user: User = Depends(require_staff),
+    session: Session = Depends(get_session),
+):
+    """Couleurs visuelles des régions. Ne modifie aucun adhérent."""
+    from app.services.map_region_assignments import read_region_assignments
+    try:
+        return {"assignments": read_region_assignments(session), "visual_only": True}
+    except Exception:
+        raise HTTPException(status_code=503, detail="Couleurs de régions indisponibles.")
+
+
+@router.put("/map/region-assignments")
+def put_map_region_assignments(
+    payload: dict = Body(...),
+    _user: User = Depends(require_staff),
+    session: Session = Depends(get_session),
+):
+    """Enregistre une couleur de région. N'écrit pas le commercial des adhérents."""
+    from app.services.map_region_assignments import RegionAssignmentError, write_region_assignments
+    if not isinstance(payload, dict) or "assignments" not in payload:
+        raise HTTPException(status_code=400, detail="assignments requis")
+    try:
+        saved = write_region_assignments(session, payload.get("assignments"))
+    except RegionAssignmentError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        raise HTTPException(status_code=503, detail="Enregistrement des couleurs impossible.")
+    return {"assignments": saved, "visual_only": True}
+
+
 @router.post("/notes/client/{code_union}")
 def create_client_note(
     code_union: str,

@@ -13,7 +13,14 @@ import {
   markerDiameter,
   pointColor,
   principalPlatform,
+  soloMarkerRadius,
 } from './markerStyle.ts';
+
+test('la pastille individuelle reste petite, un peu plus grande au doigt', () => {
+  assert.equal(soloMarkerRadius(false, false), 6);
+  assert.equal(soloMarkerRadius(true, false), 8);
+  assert.equal(soloMarkerRadius(true, true), 10);
+});
 
 test('le palier suit les seuils Silver et Gold', () => {
   assert.equal(contractTierLabel(null), null);

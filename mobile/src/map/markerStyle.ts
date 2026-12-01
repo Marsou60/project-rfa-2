@@ -4,6 +4,12 @@ export const DOT_MIN = 12;
 export const DOT_MAX = 32;
 export const HIT_PX = 44;
 
+/** Pastille individuelle : plus grande au doigt, encore lisible au survol. */
+export function soloMarkerRadius(coarse: boolean, selected: boolean): number {
+  const base = coarse ? 8 : 6;
+  return selected ? base + 2 : base;
+}
+
 export type ColorMode = 'commercial' | 'plateforme';
 
 export type StylePoint = {
