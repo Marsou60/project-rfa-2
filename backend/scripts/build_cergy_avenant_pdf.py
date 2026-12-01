@@ -109,9 +109,9 @@ AVENANT_HTML = """<!DOCTYPE html>
     Il s'ajoute au contrat de rémunération Adhérents 2026, reproduit dans les pages précédentes.
   </p>
   <p>
-    Il remplace, pour ce seul compte, les deux barèmes séparés
-    <strong>Delphi Freinage</strong> et <strong>Delphi PSD</strong>.
-    Les autres adhérents restent sur le contrat Adhérents 2026, sans cet avenant.
+    Il remplace les deux barèmes séparés
+    <strong>Delphi Freinage</strong> et <strong>Delphi PSD</strong>
+    du contrat Adhérents 2026.
   </p>
 
   <h2>Assiette</h2>
@@ -203,6 +203,12 @@ def build() -> Path:
         for needle in ("Avenant Delphi", "M0041", "M0306", "4", "9"):
             if needle not in text:
                 raise SystemExit(f"Texte manquant sur l'avenant : {needle}")
+        if "du contrat Adhérents 2026" not in text:
+            raise SystemExit("La phrase de remplacement Delphi est absente de l'avenant.")
+        lowered = text.lower()
+        for forbidden in ("autres adhérents", "autres adherents", "ce seul compte", "autres comptes"):
+            if forbidden in lowered:
+                raise SystemExit(f"Mention interdite sur l'avenant : {forbidden}")
 
         merged = fitz.open(STANDARD)
         base_pages = merged.page_count
