@@ -25,6 +25,7 @@ import { AnalysesScreen } from '../screens/AnalysesScreen';
 import { AlertsScreen } from '../screens/AlertsScreen';
 import { AdherentHomeScreen } from '../screens/AdherentHomeScreen';
 import { AdherentRfaScreen } from '../screens/AdherentRfaScreen';
+import { MonUnionScreen } from '../screens/MonUnionScreen';
 import { SliceDetailScreen } from '../screens/SliceDetailScreen';
 import { MapScreen } from '../screens/MapScreen';
 import { mapDemoEnabled } from '../map/demoMode';
@@ -232,6 +233,15 @@ function AdherentTabs() {
           tabBarLabel: 'Alertes',
           tabBarBadge: alertBadge,
           tabBarIcon: tabIcon('notifications', 'notifications-outline'),
+        }}
+      />
+      <Tab.Screen
+        name="MonUnion"
+        component={MonUnionScreen}
+        options={{
+          headerShown: false,
+          tabBarLabel: 'Mon Union',
+          tabBarIcon: tabIcon('people-circle', 'people-circle-outline'),
         }}
       />
       <Tab.Screen

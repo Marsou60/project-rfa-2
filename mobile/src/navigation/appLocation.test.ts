@@ -84,6 +84,17 @@ test('une adresse inconnue ou hors rôle revient à l’accueil', () => {
   assert.equal(build(parse('/alertes', 'adherent')), '/alertes');
 });
 
+test('Mon Union : rubriques adhérent, retour vers l’onglet, invisible côté Union', () => {
+  assert.equal(roundTrip({ area: 'adherent', tab: 'MonUnion', layers: [] }), '/mon-union');
+  assert.equal(roundTrip({ area: 'adherent', tab: 'MonUnion', rubrique: 'fiche', layers: [] }), '/mon-union/fiche');
+  assert.equal(roundTrip({ area: 'adherent', tab: 'MonUnion', rubrique: 'impayes', layers: [] }), '/mon-union/impayes');
+  assert.equal(build(parse('/mon-union/nope', 'adherent')), '/mon-union');
+  assert.equal(build(parse('/mon-union/fiche', 'union')), '/accueil');
+  const parent = parentLocation(parse('/mon-union/fiche', 'adherent'));
+  assert.ok(parent);
+  assert.equal(build(parent), '/mon-union');
+});
+
 test('le parent logique recule d’un seul niveau et s’arrête à la racine', () => {
   let loc = parse('/analyses/marque/LuK/adherents?c=prodex', 'union');
   const seen = new Set<string>();

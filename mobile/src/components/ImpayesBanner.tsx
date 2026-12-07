@@ -5,7 +5,7 @@ import { getImpayesByAdherent, ImpayeItem } from '../api/consultation';
 import { colors, spacing } from '../theme';
 import { fmtEuro } from '../utils/format';
 
-const STATUT_LABEL: Record<string, string> = {
+export const STATUT_LABEL: Record<string, string> = {
   en_attente: 'En attente',
   en_cours: 'En cours de paiement',
   echeancier: 'Échéancier',

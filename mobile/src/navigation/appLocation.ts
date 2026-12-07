@@ -25,6 +25,8 @@ export type AppLocation = {
   alerte?: string;
   /** Sous-onglet de la puce Palier. Absent = CA à date. */
   palierVue?: 'projection';
+  /** Rubrique ouverte dans « Mon Union » (adhérent). Absent = accueil de l'onglet. */
+  rubrique?: string;
   stack?: StackLocation;
   layers: string[];
 };
@@ -62,6 +64,12 @@ const RANK_KINDS = new Set([
 const LISTES = new Set(['hausses', 'baisses', 'mono', 'fideles']);
 const FILTER_KINDS = new Set(['region', 'commercial', 'marque', 'plateforme']);
 const CLIENT_ONGLETS = new Set(['mois', 'rfa', 'marques', 'familles', 'contrat', 'fiche']);
+const MON_UNION_RUBRIQUES = new Set(['fiche', 'impayes']);
+
+function rubriqueOf(value: unknown): string | undefined {
+  const text = typeof value === 'string' ? value : '';
+  return MON_UNION_RUBRIQUES.has(text) ? text : undefined;
+}
 
 const TAB_SLUG: Record<string, string> = {
   Accueil: 'accueil',
@@ -73,6 +81,7 @@ const TAB_SLUG: Record<string, string> = {
   Alertes: 'alertes',
   Compte: 'compte',
   RFA: 'ma-rfa',
+  MonUnion: 'mon-union',
 };
 
 const SLUG_TAB: Record<string, string> = Object.fromEntries(
@@ -81,7 +90,7 @@ const SLUG_TAB: Record<string, string> = Object.fromEntries(
 
 export function tabsFor(area: AppArea): string[] {
   if (area === 'public') return ['Accueil', 'Reseau', 'Rejoindre'];
-  if (area === 'adherent') return ['Accueil', 'RFA', 'Alertes', 'Compte'];
+  if (area === 'adherent') return ['Accueil', 'RFA', 'Alertes', 'MonUnion', 'Compte'];
   if (area === 'demo') return ['Carte'];
   return ['Accueil', 'Adherents', 'Carte', 'Analyses', 'Alertes', 'Compte'];
 }
@@ -140,6 +149,7 @@ export function leafParams(loc: AppLocation): Record<string, string> {
       params.alerte = loc.alerte || '';
       params.palier = loc.palierVue === 'projection' ? 'projection' : '';
     }
+    if (loc.tab === 'MonUnion') params.rubrique = loc.rubrique || '';
     return params;
   }
   const params: Record<string, string> = { couches };
@@ -239,6 +249,7 @@ function locationFromTab(area: AppArea, tabState?: NavState, fallbackParams?: Re
     vue: tab === 'Adherents' && params.vue === 'groupes' ? 'groupes' : undefined,
     alerte: alerte && alerte !== 'palier' ? alerte : undefined,
     palierVue: tab === 'Alertes' && params.palier === 'projection' ? 'projection' : undefined,
+    rubrique: tab === 'MonUnion' ? rubriqueOf(params.rubrique) : undefined,
     layers: readLayers(params),
   };
 }
@@ -339,6 +350,7 @@ export function build(loc: AppLocation): string {
     if (stack.codeUnion) path += `/adherent/${enc(stack.codeUnion)}`;
     else if (stack.groupeClient) path += `/groupe/${enc(stack.groupeClient)}`;
   } else if (loc.tab === 'RFA') path = `/ma-rfa/${loc.onglet || 'rfa'}`;
+  else if (loc.tab === 'MonUnion' && loc.rubrique) path = `/mon-union/${loc.rubrique}`;
 
   const query = new URLSearchParams();
   if (stack?.name === 'RankDetail') {
@@ -420,7 +432,8 @@ export function parse(url: string, area: AppArea): AppLocation {
   const alerteRaw = !stack && tab === 'Alertes' ? (query.get('alerte') || '').trim() : '';
   const alerte = alerteRaw && alerteRaw !== 'palier' ? alerteRaw : undefined;
   const palierVue = !stack && tab === 'Alertes' && query.get('palier') === 'projection' ? 'projection' : undefined;
-  return { area, tab, onglet, vue, alerte, palierVue, stack, layers: stack || tab ? layers : [] };
+  const rubrique = !stack && tab === 'MonUnion' ? rubriqueOf(rest[0]) : undefined;
+  return { area, tab, onglet, vue, alerte, palierVue, rubrique, stack, layers: stack || tab ? layers : [] };
 }
 
 export function canonicalize(url: string, area: AppArea): string {
@@ -464,6 +477,9 @@ export function parentLocation(loc: AppLocation): AppLocation | null {
   }
   if (!loc.stack && loc.tab === 'Alertes' && loc.alerte) {
     return { ...loc, alerte: undefined, palierVue: undefined };
+  }
+  if (!loc.stack && loc.tab === 'MonUnion' && loc.rubrique) {
+    return { ...loc, rubrique: undefined };
   }
   if (loc.tab !== defaultTab(loc.area)) {
     const tab = defaultTab(loc.area);

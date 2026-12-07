@@ -523,6 +523,43 @@ export async function getImpayesByAdherent(codeUnion: string): Promise<{
   return data;
 }
 
+export type MonUnionReferent = {
+  prenom: string;
+  nom_complet: string;
+  poste?: string | null;
+  email?: string | null;
+  telephone?: string | null;
+};
+
+export type MonUnionFiche = {
+  code_union?: string | null;
+  nom_client?: string | null;
+  raison_sociale?: string | null;
+  groupe?: string | null;
+  adresse?: string | null;
+  code_postal?: string | null;
+  ville?: string | null;
+  telephone?: string | null;
+  mail?: string | null;
+  siret?: string | null;
+  contact_magasin?: string | null;
+  contact_responsable_pdv?: string | null;
+  telephone_responsable?: string | null;
+};
+
+export type MonUnion = {
+  referent: MonUnionReferent | null;
+  secretariat: { email: string };
+  fiche: MonUnionFiche | null;
+  magasins: Array<{ code_union?: string; nom_client?: string; ville?: string }>;
+};
+
+/** Fiche magasin + référent Union de l'adhérent connecté. */
+export async function getMonUnion(): Promise<MonUnion> {
+  const { data } = await api.get('/adherent/mon-union');
+  return data;
+}
+
 export async function getImpayesFlags(): Promise<Record<string, ImpayeFlag>> {
   const { data } = await api.get('/impayes/flags');
   return (data?.flags || {}) as Record<string, ImpayeFlag>;

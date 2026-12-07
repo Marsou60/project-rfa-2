@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware  # gardé pour compatibilité
 from app.api import router
+from app.api_adherent import router as adherent_router
 from app.database import init_db
 from app.services.seed import seed_base_standard, ensure_adherent_2026_contract
 
@@ -166,6 +167,7 @@ class DynamicCORSMiddleware(BaseHTTPMiddleware):
 app.add_middleware(DynamicCORSMiddleware)
 
 app.include_router(router, prefix="/api", tags=["api"])
+app.include_router(adherent_router, prefix="/api", tags=["adherent"])
 
 
 @app.get("/")

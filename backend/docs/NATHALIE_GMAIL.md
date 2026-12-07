@@ -18,9 +18,21 @@ Le même compte OAuth (Drive) est utilisé pour Gmail. Il faut que le **refresh 
    - `https://www.googleapis.com/auth/gmail.send` (envoi d’emails uniquement)
 
 3. **Réautoriser l’application** pour obtenir un nouveau refresh token avec les deux scopes :
-   - Utilise un script OAuth (ou une app de test) qui demande les scopes **drive** et **gmail.send**.
+   - Dans [Clients OAuth](https://console.cloud.google.com/auth/clients?project=groupement-union-hub), ouvre le client Nathalie et ajoute l’URI `http://localhost:8080/`
+   - Depuis `backend/` : `python _renew_drive_token.py`
    - Connecte-toi avec le compte @groupementunion.pro qui envoie les mails.
-   - Récupère le **refresh_token** et mets-le dans ton `.env` à la place de `DRIVE_REFRESH_TOKEN`.
+   - Le script met à jour `DRIVE_REFRESH_TOKEN` dans `.env`. Recopie la même valeur dans Railway.
+
+## 2bis. Pour que le jeton n’expire plus
+
+Un refresh token Google **meurt au bout de 7 jours** tant que l’écran de consentement OAuth est en statut **Testing**.
+
+1. Ouvre [Google Auth Platform → Audience](https://console.cloud.google.com/auth/audience?project=groupement-union-hub)
+2. Type d’utilisateurs : **Interne** (Google Workspace Groupement Union). Pas de revue Google.
+3. Statut de publication : **En production** (Publish app).
+4. Relance `_renew_drive_token.py` **après** cette publication, puis mets à jour Railway.
+
+Le jeton ne expire alors que s’il est révoqué, si le mot de passe Google change, ou s’il n’est plus utilisé pendant 6 mois. Le scan Drive Nathalie l’utilise assez souvent pour éviter ce dernier cas.
 
 Les variables utilisées pour Gmail sont les mêmes que pour Drive :
 
