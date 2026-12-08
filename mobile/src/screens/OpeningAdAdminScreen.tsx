@@ -309,7 +309,7 @@ export function OpeningAdAdminScreen() {
               <Text style={styles.activeTitle}>{form.is_active ? 'Active' : 'Inactive'}</Text>
               <Text style={styles.hint}>
                 {form.is_active
-                  ? 'Elle s’affiche à la prochaine ouverture des personnes de la cible.'
+                  ? 'Elle s’affiche à chaque ouverture de l’application pour les personnes de la cible.'
                   : 'Personne ne la voit.'}
               </Text>
             </Pressable>

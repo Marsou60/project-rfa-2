@@ -13,6 +13,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openingAdFrame } from '../openingAd/frame';
+import { claimOpeningAdLaunch } from '../openingAd/launch';
 import {
   clickOpeningAdCta,
   dismissOpeningAd,
@@ -26,6 +27,7 @@ export function OpeningAdGate() {
   const [ad, setAd] = useState<OpeningAdPayload | null>(null);
 
   useEffect(() => {
+    if (!claimOpeningAdLaunch()) return undefined;
     let cancel = false;
     getOpeningAdToday()
       .then((data) => {
