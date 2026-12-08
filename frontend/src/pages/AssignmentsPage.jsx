@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link2, Plus, Search, User, Users, Trash2, FileText, X } from 'lucide-react'
 import { getAssignments, createAssignment, deleteAssignment, getContracts, getEntities, getRfaFusions, createRfaFusion, updateRfaFusion, deleteRfaFusion, nathalieGetClients } from '../api/client'
+import { isEliteContract } from '../constants/eliteGroupe'
 
 function AssignmentsPage() {
   const [assignments, setAssignments] = useState([])
@@ -473,7 +474,7 @@ function AssignmentCreateForm({ contracts, availableEntities, onSubmit, onCancel
           className="glass-select"
         >
           <option value="">Sélectionner un contrat</option>
-          {contracts.filter(c => c.is_active && (c.scope === 'ADHERENT' || !c.scope)).map((contract) => (
+          {contracts.filter(c => c.is_active && (c.scope === 'ADHERENT' || !c.scope) && !isEliteContract(c)).map((contract) => (
             <option key={contract.id} value={contract.id}>
               {contract.name} {contract.is_default && '(Défaut)'}
             </option>
@@ -740,7 +741,7 @@ function FusionPanel({ fusions, contracts, onChanged, onError }) {
               className="glass-select"
             >
               <option value="">Sélectionner un contrat</option>
-              {contracts.map((contract) => (
+              {contracts.filter((contract) => !isEliteContract(contract)).map((contract) => (
                 <option key={contract.id} value={contract.id}>{contract.name}</option>
               ))}
             </select>
@@ -785,7 +786,7 @@ function FusionPanel({ fusions, contracts, onChanged, onError }) {
                 className="glass-select"
                 aria-label={`Contrat de ${fusion.label}`}
               >
-                {contracts.map((contract) => (
+                {contracts.filter((contract) => !isEliteContract(contract)).map((contract) => (
                   <option key={contract.id} value={contract.id}>{contract.name}</option>
                 ))}
                 {fusion.contract_id && !contracts.some((c) => c.id === fusion.contract_id) && (

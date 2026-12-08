@@ -82,6 +82,17 @@ def postgres_pool_settings() -> dict:
     }
 
 
+# Tables du Contrat Groupe Élite : créées uniquement par le script SQL
+# versionné (backend/sql/2026-12-08_contrat_groupe_elite). Le démarrage
+# ne doit pas les créer sur la base partagée.
+ELITE_TABLES_EXCLUDED_FROM_CREATE_ALL = {
+    "elite_groupe",
+    "elite_groupe_member",
+    "elite_platform",
+    "elite_platform_ca",
+}
+
+
 # Créer le moteur
 if _PG:
     # Connexion directe psycopg2 — contourne tout parsing d'URL
@@ -294,10 +305,16 @@ def init_db():
     # Migrations SQLite uniquement
     run_migrations()
 
-    # Crée les tables manquantes (sans supprimer l'existant)
+    # Crée les tables manquantes (sans supprimer l'existant).
+    # Les tables Élite sont exclues : seul le script SQL revue les crée.
     # Sur PostgreSQL/Supabase, checkfirst=True évite les conflits de type enum
     try:
-        SQLModel.metadata.create_all(engine, checkfirst=True)
+        tables = [
+            table
+            for table in SQLModel.metadata.sorted_tables
+            if table.name not in ELITE_TABLES_EXCLUDED_FROM_CREATE_ALL
+        ]
+        SQLModel.metadata.create_all(engine, tables=tables, checkfirst=True)
     except Exception as e:
         print(f"[INIT_DB] create_all warning (tables existent peut-être déjà): {e}")
 

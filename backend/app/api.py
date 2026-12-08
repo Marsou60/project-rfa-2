@@ -2155,6 +2155,9 @@ async def list_contracts(session: Session = Depends(get_session)):
 async def create_contract(contract: Contract, session: Session = Depends(get_session)):
     """Crée un nouveau contrat."""
     from app.models import ContractScope
+    from app.services.elite_groupe import is_elite_groupe_contract, ELITE_ACTIVATION_REFUSED
+    if contract.is_default and is_elite_groupe_contract(contract):
+        raise HTTPException(status_code=400, detail=ELITE_ACTIVATION_REFUSED)
     # Un seul contrat par défaut par scope (Adhérent / Union)
     if contract.is_default:
         statement = select(Contract).where(
@@ -2187,6 +2190,10 @@ async def update_contract(contract_id: int, contract_update: Contract, session: 
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(status_code=404, detail="Contrat non trouvé")
+
+    from app.services.elite_groupe import is_elite_groupe_contract, ELITE_ACTIVATION_REFUSED
+    if contract_update.is_default and is_elite_groupe_contract(contract):
+        raise HTTPException(status_code=400, detail=ELITE_ACTIVATION_REFUSED)
     
     from app.models import ContractScope
     # Un seul contrat par défaut par scope
@@ -2233,6 +2240,10 @@ async def set_default_contract(contract_id: int, session: Session = Depends(get_
     contract = session.get(Contract, contract_id)
     if not contract:
         raise HTTPException(status_code=404, detail="Contrat non trouvé")
+
+    from app.services.elite_groupe import is_elite_groupe_contract, ELITE_ACTIVATION_REFUSED
+    if is_elite_groupe_contract(contract):
+        raise HTTPException(status_code=400, detail=ELITE_ACTIVATION_REFUSED)
     
     # Désactiver les autres par défaut du même scope uniquement
     from app.models import ContractScope
@@ -2458,6 +2469,10 @@ async def list_assignments(session: Session = Depends(get_session)):
 @router.post("/assignments")
 async def create_assignment(assignment: ContractAssignment, session: Session = Depends(get_session)):
     """Crée une nouvelle affectation."""
+    from app.services.elite_groupe import is_elite_groupe_contract, ELITE_ACTIVATION_REFUSED
+    linked = session.get(Contract, assignment.contract_id)
+    if linked and is_elite_groupe_contract(linked):
+        raise HTTPException(status_code=400, detail=ELITE_ACTIVATION_REFUSED)
     # Normaliser la valeur (trim + uppercase pour cohérence)
     normalized_value = assignment.target_value.strip().upper()
     
@@ -2836,6 +2851,34 @@ def require_staff_or_adherent(user: Optional[User] = Depends(get_current_user)) 
     if user.role not in (UserRole.ADMIN, UserRole.COMMERCIAL, UserRole.ADHERENT):
         raise HTTPException(status_code=403, detail="Accès non autorisé")
     return user
+
+
+# ==================== CONTRAT GROUPE ÉLITE 2026 ====================
+
+@router.get("/elite/overview")
+async def elite_overview(
+    session: Session = Depends(get_session),
+    user: User = Depends(require_admin),
+):
+    """Barème, simulations et groupes du Contrat Élite. Lecture seule."""
+    from app.services.elite_groupe_store import build_overview
+    return build_overview(session)
+
+
+@router.get("/elite/groupes")
+async def elite_groupes(
+    session: Session = Depends(get_session),
+    user: User = Depends(require_admin),
+):
+    """Groupes rattachés. Vide tant que le script SQL n'a inséré personne."""
+    from app.services.elite_groupe_store import build_overview
+    overview = build_overview(session)
+    return {
+        "groupes": overview["groupes"],
+        "message": overview["groupes_message"],
+        "schema_ready": overview["schema_ready"],
+        "assignment_count": overview["assignment_count"],
+    }
 
 
 # ==================== FUSIONS DE COMPTES (changement de Kbis) ====================

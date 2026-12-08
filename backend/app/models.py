@@ -3,9 +3,9 @@ Modèles SQLModel pour la base de données.
 """
 from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional, List, Dict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import Enum
-from sqlalchemy import CheckConstraint, DateTime, Index
+from sqlalchemy import CheckConstraint, DateTime, Index, UniqueConstraint
 
 
 class RuleScope(str, Enum):
@@ -237,6 +237,99 @@ class RfaFusionMember(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     fusion_id: int = Field(foreign_key="rfa_fusion.id", index=True)
     code_union: str = Field(index=True, unique=True)
+
+
+class EliteGroupe(SQLModel, table=True):
+    """Groupe du Contrat Élite 2026. Créé par le script SQL, pas au démarrage."""
+    __tablename__ = "elite_groupe"
+    __table_args__ = (
+        UniqueConstraint("name", "year", name="elite_groupe_name_year_unique"),
+        CheckConstraint("year >= 2026 AND year <= 2100", name="elite_groupe_year_check"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str
+    year: int = Field(index=True)
+    head_code_union: Optional[str] = None
+    head_raison_sociale: Optional[str] = None
+    contract_name: str = "Contrat Groupe Élite 2026 (Groupement)"
+    period_start: date
+    period_end: date
+    settlement_due: date
+    replaces_individual_rfa: bool = Field(default=True)
+    activated: bool = Field(default=False)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_type=DateTime(timezone=True),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_type=DateTime(timezone=True),
+    )
+
+
+class EliteGroupeMember(SQLModel, table=True):
+    """Magasin membre d'un groupe Élite. Aucune ligne tant qu'aucun groupe n'est rattaché."""
+    __tablename__ = "elite_groupe_member"
+    __table_args__ = (
+        CheckConstraint("year >= 2026 AND year <= 2100", name="elite_groupe_member_year_check"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    groupe_id: int = Field(foreign_key="elite_groupe.id", index=True)
+    year: int = Field(index=True)
+    code_union: Optional[str] = Field(default=None, index=True)
+    raison_sociale: Optional[str] = None
+    ville: Optional[str] = None
+    siret: Optional[str] = None
+    is_head: bool = Field(default=False)
+    sort_order: int = Field(default=0)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_type=DateTime(timezone=True),
+    )
+
+
+class ElitePlatform(SQLModel, table=True):
+    """Les 6 plateformes du contrat. Le CA n'est pas branché."""
+    __tablename__ = "elite_platform"
+    __table_args__ = (
+        CheckConstraint(
+            "code IN ('DASIR', 'ALLIANCE', 'DCA', 'EXADIS', 'ACR', 'OTTOGO')",
+            name="elite_platform_code_check",
+        ),
+    )
+
+    code: str = Field(primary_key=True)
+    label: str
+    sort_order: int = Field(index=True)
+    ca_connected: bool = Field(default=False)
+
+
+class ElitePlatformCa(SQLModel, table=True):
+    """CA externe par magasin et plateforme. Table vide pour l'instant."""
+    __tablename__ = "elite_platform_ca"
+    __table_args__ = (
+        UniqueConstraint(
+            "member_id",
+            "platform",
+            "year",
+            name="elite_platform_ca_member_platform_year",
+        ),
+        CheckConstraint(
+            "platform IN ('DASIR', 'ALLIANCE', 'DCA', 'EXADIS', 'ACR', 'OTTOGO')",
+            name="elite_platform_ca_platform_check",
+        ),
+        CheckConstraint("ca_ht >= 0", name="elite_platform_ca_nonneg"),
+        CheckConstraint("year >= 2026 AND year <= 2100", name="elite_platform_ca_year_check"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    member_id: int = Field(foreign_key="elite_groupe_member.id", index=True)
+    platform: str
+    year: int
+    ca_ht: float = Field(default=0)
+    source: str = Field(default="external")
 
 
 

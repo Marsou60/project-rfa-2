@@ -122,6 +122,11 @@ export const getContracts = async () => {
   return response.data
 }
 
+export const getEliteOverview = async () => {
+  const response = await api.get('/elite/overview')
+  return response.data
+}
+
 export const getContract = async (contractId) => {
   const response = await api.get(`/contracts/${contractId}`)
   return response.data
