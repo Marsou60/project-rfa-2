@@ -170,7 +170,8 @@ export default function OpeningAdPage() {
             Pub d'ouverture
           </h1>
           <p className="text-white/70 mt-1 max-w-2xl">
-            Interstitiel plein écran, une fois par jour et par personne (calendrier de Paris).
+            Interstitiel plein écran à chaque ouverture de l'application.
+            La navigation entre les écrans ne la réaffiche pas.
             Tant que la pub est inactive, personne ne la voit.
           </p>
         </div>
@@ -286,7 +287,7 @@ export default function OpeningAdPage() {
                 {audienceHint}
                 {' '}
                 « Passer dans {form.countdown_seconds || 5} s » devient ensuite la croix.
-                Chaque personne concernée la voit une fois par jour.
+                Chaque personne de la cible la voit à chaque lancement.
               </p>
 
               <label className="block text-sm text-white/80">
@@ -344,7 +345,7 @@ export default function OpeningAdPage() {
                   </span>
                   <span className="block text-sm text-white/65">
                     {form.is_active
-                      ? 'Elle s’affiche à la prochaine ouverture des personnes de la cible.'
+                      ? 'Elle s’affiche à chaque ouverture de l’application pour les personnes de la cible.'
                       : 'Personne ne la voit.'}
                   </span>
                 </span>

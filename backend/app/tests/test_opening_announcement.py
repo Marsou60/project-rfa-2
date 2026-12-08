@@ -182,7 +182,7 @@ def test_inactive_by_default_shows_nothing(api):
     assert _views(engine) == []
 
 
-def test_audience_filters_and_dismiss_is_once_per_paris_day(api, monkeypatch):
+def test_audience_filters_and_a_view_does_not_hide_the_ad(api, monkeypatch):
     app, engine, users = api
     import app.services.opening_announcement as encart
 
@@ -247,7 +247,8 @@ def test_audience_filters_and_dismiss_is_once_per_paris_day(api, monkeypatch):
         app, "GET", "/api/opening-announcements/today",
         headers=_token(users["lea"]),
     )
-    assert hidden_body == {"show": False, "reason": "already_seen", "announcement": None}
+    assert hidden_body["show"] is True
+    assert hidden_body["announcement"]["id"] == ad_id
     rows = _views(engine)
     assert len(rows) == 1
     assert rows[0].cta_clicked is True

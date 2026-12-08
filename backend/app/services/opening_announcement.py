@@ -1,8 +1,10 @@
 """Pub plein écran à l'ouverture.
 
-Une seule pub active. Chaque personne de la cible la voit au plus une fois
-par jour calendaire Europe/Paris. La fermeture (croix après « Passer »)
-enregistre la vue. Le bouton coloré enregistre le clic sans fermer la pub.
+Une seule pub active. Le serveur la renvoie à chaque appel tant qu'elle est
+active et que la personne est dans la cible, même si elle a déjà été fermée
+aujourd'hui. L'affichage « une fois par lancement » est décidé par le client.
+La fermeture (croix après « Passer ») enregistre la vue. Le bouton coloré
+enregistre le clic sans fermer la pub.
 
 Les tables viennent du script SQL. Tant qu'il n'est pas appliqué, la lecture
 répond qu'il n'y a rien à afficher.
@@ -220,6 +222,9 @@ def _deactivate_others(session: Session, keep_id: Optional[int]) -> None:
 
 
 def today_for_user(session: Session, user: User, *, now: Optional[datetime] = None) -> dict:
+    """Renvoie la pub active. Une vue du jour ne la masque pas : le client
+    ne l'affiche qu'une fois par lancement."""
+    del now  # conservé pour les appelants ; le jour de Paris ne filtre plus l'affichage
     if not _schema_ready(session):
         return {"show": False, "reason": "unavailable", "announcement": None}
     row = session.exec(
@@ -229,17 +234,6 @@ def today_for_user(session: Session, user: User, *, now: Optional[datetime] = No
         return {"show": False, "reason": "inactive", "announcement": None}
     if not in_audience(user, row.audience):
         return {"show": False, "reason": "audience", "announcement": None}
-    day = paris_date(now or _now())
-    seen = session.exec(
-        select(AppAnnouncementView).where(
-            AppAnnouncementView.announcement_id == row.id,
-            AppAnnouncementView.user_id == user.id,
-            AppAnnouncementView.viewed_on == day,
-            AppAnnouncementView.dismissed == True,  # noqa: E712
-        )
-    ).first()
-    if seen is not None:
-        return {"show": False, "reason": "already_seen", "announcement": None}
     return {"show": True, "reason": None, "announcement": _public(row)}
 
 

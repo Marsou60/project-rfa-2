@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { clickOpeningAdCta, dismissOpeningAd, getImageUrl, getOpeningAdToday } from '../api/client'
 import { openingAdFrame } from '../openingAdFrame'
+import { claimOpeningAdLaunch } from '../openingAdLaunch'
 
 function richParts(text) {
   return String(text || '').split(/(\*\*[^*]+\*\*)/g).map((part, index) => {
@@ -198,6 +199,7 @@ export function OpeningAdGate() {
   const [ad, setAd] = useState(null)
 
   useEffect(() => {
+    if (!claimOpeningAdLaunch()) return undefined
     let cancel = false
     getOpeningAdToday()
       .then((data) => {
