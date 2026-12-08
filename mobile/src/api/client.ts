@@ -140,3 +140,71 @@ export function mediaUrl(path?: string | null): string | null {
   if (path.startsWith('/api/')) return `${getApiRoot().replace(/\/api$/, '')}${path}`;
   return path;
 }
+
+export type OpeningAdAdmin = OpeningAdPayload & {
+  audience: 'union' | 'adherents' | 'all' | string;
+  is_active: boolean;
+};
+
+export type OpeningAdStatRow = {
+  id: number;
+  username?: string;
+  display_name?: string | null;
+  role?: string | null;
+  viewed_on?: string;
+  channel?: string;
+  dismissed?: boolean;
+  cta_clicked?: boolean;
+};
+
+export async function listOpeningAds(): Promise<{ schema_ready: boolean; items: OpeningAdAdmin[] }> {
+  const { data } = await api.get('/opening-announcements');
+  return {
+    schema_ready: data?.schema_ready !== false,
+    items: (data?.items || []) as OpeningAdAdmin[],
+  };
+}
+
+export async function createOpeningAd(payload: Record<string, unknown>): Promise<OpeningAdAdmin> {
+  const { data } = await api.post('/opening-announcements', payload);
+  return data as OpeningAdAdmin;
+}
+
+export async function updateOpeningAd(id: number, payload: Record<string, unknown>): Promise<OpeningAdAdmin> {
+  const { data } = await api.put(`/opening-announcements/${id}`, payload);
+  return data as OpeningAdAdmin;
+}
+
+export async function deleteOpeningAd(id: number) {
+  const { data } = await api.delete(`/opening-announcements/${id}`);
+  return data;
+}
+
+export async function getOpeningAdStats(id: number): Promise<{
+  views: number;
+  cta_clicks: number;
+  rows: OpeningAdStatRow[];
+}> {
+  const { data } = await api.get(`/opening-announcements/${id}/stats`);
+  return {
+    views: Number(data?.views) || 0,
+    cta_clicks: Number(data?.cta_clicks) || 0,
+    rows: (data?.rows || []) as OpeningAdStatRow[],
+  };
+}
+
+export async function uploadOpeningImage(file: {
+  uri?: string;
+  name: string;
+  type: string;
+  file?: Blob;
+}): Promise<{ url: string }> {
+  const form = new FormData();
+  if (file.file) form.append('file', file.file);
+  else form.append('file', { uri: file.uri, name: file.name, type: file.type } as never);
+  const { data } = await api.post('/uploads/opening', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000,
+  });
+  return data as { url: string };
+}

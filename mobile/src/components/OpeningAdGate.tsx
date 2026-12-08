@@ -63,12 +63,14 @@ export function OpeningAdGate() {
   );
 }
 
-function OpeningAd({
+export function OpeningAd({
   ad,
+  preview = false,
   onDismiss,
   onCta,
 }: {
   ad: OpeningAdPayload;
+  preview?: boolean;
   onDismiss: () => Promise<void>;
   onCta: () => Promise<void>;
 }) {
@@ -116,7 +118,15 @@ function OpeningAd({
   }
 
   return (
-    <Modal visible animationType="fade" transparent onRequestClose={() => {}} statusBarTranslucent>
+    <Modal
+      visible
+      animationType="fade"
+      transparent
+      onRequestClose={() => {
+        if (preview) onDismiss().catch(() => {});
+      }}
+      statusBarTranslucent
+    >
       <View style={styles.backdrop}>
         <View style={[styles.poster, { width: posterWidth, height: posterHeight }, wide && styles.posterWide]}>
           {image ? (
@@ -142,7 +152,7 @@ function OpeningAd({
 
           <View style={[styles.topBar, { paddingTop: Math.max(14, insets.top) }]}>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>Publicité</Text>
+              <Text style={styles.badgeText}>{preview ? 'Aperçu' : 'Publicité'}</Text>
             </View>
             {left > 0 ? (
               <View style={styles.skipPill}>
