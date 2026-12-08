@@ -42,6 +42,7 @@ UPLOADS_DIR        = os.path.join(_UPLOAD_BASE, "ads")
 AVATARS_DIR        = os.path.join(_UPLOAD_BASE, "avatars")
 LOGOS_DIR          = os.path.join(_UPLOAD_BASE, "logos")
 SUPPLIER_LOGOS_DIR = os.path.join(_UPLOAD_BASE, "supplier_logos")
+OPENING_DIR        = os.path.join(_UPLOAD_BASE, "opening")
 
 # Plafond volontaire, très en dessous du max_connections Supabase (60).
 # 4 + 3 = 7 connexions pour le process unique lancé par Railway.
@@ -91,6 +92,25 @@ ELITE_TABLES_EXCLUDED_FROM_CREATE_ALL = {
     "elite_platform",
     "elite_platform_ca",
 }
+
+# Pub d'ouverture : créée uniquement par backend/sql/2026-12-08_encart_ouverture.
+ANNOUNCEMENT_TABLES_EXCLUDED_FROM_CREATE_ALL = {
+    "app_announcement",
+    "app_announcement_view",
+}
+
+
+def tables_excluded_from_create_all():
+    return ELITE_TABLES_EXCLUDED_FROM_CREATE_ALL | ANNOUNCEMENT_TABLES_EXCLUDED_FROM_CREATE_ALL
+
+
+def metadata_tables_for_create_all():
+    excluded = tables_excluded_from_create_all()
+    return [
+        table
+        for table in SQLModel.metadata.sorted_tables
+        if table.name not in excluded
+    ]
 
 
 # Créer le moteur
@@ -296,7 +316,7 @@ def seed_dev_test_user():
 def init_db():
     """Crée les tables si elles n'existent pas et execute les migrations."""
     # Créer les dossiers uploads si nécessaire
-    for d in [UPLOADS_DIR, AVATARS_DIR, LOGOS_DIR, SUPPLIER_LOGOS_DIR]:
+    for d in [UPLOADS_DIR, AVATARS_DIR, LOGOS_DIR, SUPPLIER_LOGOS_DIR, OPENING_DIR]:
         try:
             os.makedirs(d, exist_ok=True)
         except Exception:
@@ -306,15 +326,10 @@ def init_db():
     run_migrations()
 
     # Crée les tables manquantes (sans supprimer l'existant).
-    # Les tables Élite sont exclues : seul le script SQL revue les crée.
+    # Les tables Élite et la pub d'ouverture sont exclues : seul leur script SQL les crée.
     # Sur PostgreSQL/Supabase, checkfirst=True évite les conflits de type enum
     try:
-        tables = [
-            table
-            for table in SQLModel.metadata.sorted_tables
-            if table.name not in ELITE_TABLES_EXCLUDED_FROM_CREATE_ALL
-        ]
-        SQLModel.metadata.create_all(engine, tables=tables, checkfirst=True)
+        SQLModel.metadata.create_all(engine, tables=metadata_tables_for_create_all(), checkfirst=True)
     except Exception as e:
         print(f"[INIT_DB] create_all warning (tables existent peut-être déjà): {e}")
 
