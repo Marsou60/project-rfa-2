@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../auth/AuthContext';
 import { BrandHero } from '../components/BrandHero';
 import { PushOptIn } from '../components/PushOptIn';
 import { UNION_CONTACT } from '../content/union';
+import { isAdminRole } from '../openingAd/form';
 import { colors, spacing } from '../theme';
 
 export function AccountScreen() {
   const { user, isUnion, isAdherent, logout } = useAuth();
+  const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const isAdmin = isAdminRole(user?.role);
   const name = user?.display_name || user?.username || 'Membre Union';
   const roleLabel = isUnion ? 'Membre Union' : isAdherent ? 'Adhérent' : user?.role || '—';
   const [askLogout, setAskLogout] = useState(false);
@@ -61,6 +65,19 @@ export function AccountScreen() {
           {user?.linked_groupe ? <Row label="Groupe" value={String(user.linked_groupe)} /> : null}
           <Row label="Secrétariat" value={UNION_CONTACT.email} last />
         </View>
+
+        {isAdmin ? (
+          <Pressable
+            style={styles.manage}
+            onPress={() => navigation.navigate('PubOuverture')}
+            accessibilityRole="button"
+            accessibilityLabel="Gérer la pub d'ouverture"
+            testID="opening-ad-admin"
+          >
+            <Text style={styles.manageTitle}>Pub d'ouverture</Text>
+            <Text style={styles.manageHint}>Créer, modifier, aperçu et statistiques</Text>
+          </Pressable>
+        ) : null}
 
         <Pressable
           style={styles.button}
@@ -153,8 +170,19 @@ const styles = StyleSheet.create({
   rowLast: { borderBottomWidth: 0 },
   rowLabel: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   rowValue: { color: colors.white, fontSize: 16, fontWeight: '700' },
-  button: {
+  manage: {
     marginTop: 20,
+    backgroundColor: colors.orangeMuted,
+    borderWidth: 1,
+    borderColor: colors.orange,
+    borderRadius: 14,
+    padding: 14,
+    gap: 4,
+  },
+  manageTitle: { color: colors.white, fontWeight: '800', fontSize: 16 },
+  manageHint: { color: colors.muted, fontSize: 13 },
+  button: {
+    marginTop: 12,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.cardBorder,

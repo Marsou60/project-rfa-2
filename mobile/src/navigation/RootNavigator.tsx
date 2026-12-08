@@ -14,6 +14,7 @@ import { VitrineHomeScreen } from '../screens/VitrineHomeScreen';
 import { VitrineNetworkScreen } from '../screens/VitrineNetworkScreen';
 import { VitrineContactScreen } from '../screens/VitrineContactScreen';
 import { AccountScreen } from '../screens/AccountScreen';
+import { OpeningAdAdminScreen } from '../screens/OpeningAdAdminScreen';
 import { AdherentAlertsScreen } from '../screens/AdherentAlertsScreen';
 import { UnionHomeScreen } from '../screens/UnionHomeScreen';
 import { ClientsScreen } from '../screens/ClientsScreen';
@@ -270,6 +271,11 @@ function UnionStack() {
   return (
     <Stack.Navigator>
       <Stack.Screen name="UnionTabs" component={UnionTabs} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="PubOuverture"
+        component={OpeningAdAdminScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="ClientRfa"
         component={ClientRfaScreen}
