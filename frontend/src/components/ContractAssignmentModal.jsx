@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { X, Trash2 } from 'lucide-react'
+import { isEliteContract } from '../constants/eliteGroupe'
 
 function ContractAssignmentModal({ entity, mode, contracts, currentContract, existingAssignment, onClose, onSave }) {
-  const adherentContracts = contracts.filter(c => c.is_active && (c.scope === 'ADHERENT' || !c.scope))
+  const adherentContracts = contracts.filter(c => c.is_active && (c.scope === 'ADHERENT' || !c.scope) && !isEliteContract(c))
   const [selectedContractId, setSelectedContractId] = useState(
     currentContract?.id?.toString() || ''
   )

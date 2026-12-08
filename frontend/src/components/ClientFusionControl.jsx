@@ -237,7 +237,10 @@ export default function ClientFusionControl({ codeUnion, nomMagasin, onChanged }
               className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
             >
               <option value="">Contrat appliqué à la somme</option>
-              {contracts.map((contract) => (
+              {contracts.filter((contract) => {
+                const folded = (contract?.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                return !folded.startsWith('CONTRAT GROUPE ELITE')
+              }).map((contract) => (
                 <option key={contract.id} value={contract.id}>{contract.name}</option>
               ))}
             </select>

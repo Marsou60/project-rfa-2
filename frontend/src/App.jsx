@@ -40,6 +40,7 @@ import UnionDashboardPage from './pages/UnionDashboardPage'
 import NathaliePage from './pages/NathaliePage'
 import PaulPage from './pages/PaulPage'
 import ImpayesPage from './pages/ImpayesPage'
+import EliteGroupePage from './pages/EliteGroupePage'
 import PureDataMonthlyImportPage from './pages/PureDataMonthlyImportPage'
 import ErrorBoundary from './components/ErrorBoundary'
 import { AppUpdaterEffect } from './components/AppUpdater'
@@ -183,7 +184,7 @@ function AppContent() {
   const effectivePage = needsImport && !currentImportId ? 'upload' : currentPage
 
   // Pages accessibles uniquement aux admins
-  const adminOnlyPages = ['contracts', 'assignments', 'ads', 'users', 'settings', 'upload', 'clients', 'recap', 'margin-simulator', 'paul', 'union-space', 'pure-data-platform-import', 'pure-data-monthly-import']
+  const adminOnlyPages = ['contracts', 'assignments', 'elite-groupe', 'ads', 'users', 'settings', 'upload', 'clients', 'recap', 'margin-simulator', 'paul', 'union-space', 'pure-data-platform-import', 'pure-data-monthly-import']
   // Pages accessibles aux commerciaux (Nicolas + Nathalie)
   const commercialPages = ['hub', 'client-space', 'genie', 'pure-data', 'pure-data-monthly', 'nathalie', 'impayes']
 
@@ -505,7 +506,7 @@ function AppContent() {
                   {/* ── Plus ── */}
                   <div className="relative dropdown-container">
                     <NavButton
-                      active={['contracts','assignments','ads','users','settings','upload','test-raw-import','pure-data-platform-import','pure-data-monthly-import'].includes(effectivePage)}
+                      active={['contracts','assignments','elite-groupe','ads','users','settings','upload','test-raw-import','pure-data-platform-import','pure-data-monthly-import'].includes(effectivePage)}
                       onClick={() => setOpenMenu(openMenu === 'more' ? null : 'more')}
                       icon={<MoreHorizontal className="w-4 h-4" />}
                       label="Plus"
@@ -523,6 +524,11 @@ function AppContent() {
                           className={`glass-dropdown-item w-full text-left text-sm ${effectivePage === 'contracts' ? 'active' : ''}`}>
                           <FileText className="w-4 h-4" />
                           <span>Contrats</span>
+                        </button>
+                        <button onClick={() => { setCurrentPage('elite-groupe'); setOpenMenu(null) }}
+                          className={`glass-dropdown-item w-full text-left text-sm ${effectivePage === 'elite-groupe' ? 'active' : ''}`}>
+                          <FileText className="w-4 h-4 text-amber-300" />
+                          <span>Groupe Élite 2026</span>
                         </button>
                         <button onClick={() => { setCurrentPage('assignments'); setOpenMenu(null) }}
                           className={`glass-dropdown-item w-full text-left text-sm ${effectivePage === 'assignments' ? 'active' : ''}`}>
@@ -729,6 +735,9 @@ function AppContent() {
         )}
         {effectivePage === 'contracts' && isAdmin && (
           <ContractsPage />
+        )}
+        {effectivePage === 'elite-groupe' && isAdmin && (
+          <EliteGroupePage />
         )}
         {effectivePage === 'assignments' && isAdmin && (
           <AssignmentsPage />

@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from sqlmodel import Session, select
 
 from app.models import Contract, RfaFusion, RfaFusionMember
+from app.services.elite_groupe import ELITE_ACTIVATION_REFUSED, is_elite_groupe_contract
 
 
 def parse_codes(raw: Any) -> List[str]:
@@ -83,8 +84,11 @@ def create_fusion(
     parsed = parse_codes(codes)
     if len(parsed) < 2:
         raise ValueError("Indiquez au moins deux codes Union")
-    if not session.get(Contract, contract_id):
+    contract = session.get(Contract, contract_id)
+    if not contract:
         raise ValueError("Contrat introuvable")
+    if is_elite_groupe_contract(contract):
+        raise ValueError(ELITE_ACTIVATION_REFUSED)
     taken = session.exec(
         select(RfaFusionMember).where(RfaFusionMember.code_union.in_(parsed))
     ).all()
@@ -149,8 +153,11 @@ def update_fusion(
             raise ValueError("Nom de la fusion requis")
         fusion.label = name
     if contract_id is not None:
-        if not session.get(Contract, int(contract_id)):
+        contract = session.get(Contract, int(contract_id))
+        if not contract:
             raise ValueError("Contrat introuvable")
+        if is_elite_groupe_contract(contract):
+            raise ValueError(ELITE_ACTIVATION_REFUSED)
         fusion.contract_id = int(contract_id)
     if codes is not None:
         parsed = parse_codes(codes)

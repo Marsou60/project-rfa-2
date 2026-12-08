@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 from typing import Optional, List, Set
 from app.database import engine, lease_session
 from app.models import Contract, ContractAssignment, TargetType, ContractScope
+from app.services.elite_groupe import is_elite_groupe_contract
 
 
 ADHERENT_2026_NAME = "Adhérents 2026"
@@ -173,6 +174,8 @@ def _find_legacy_default(session: Session) -> Optional[Contract]:
         )
     ).all()
     for c in defaults:
+        if is_elite_groupe_contract(c):
+            continue
         if not is_adherent_2026_contract(c):
             return c
 
@@ -188,7 +191,7 @@ def _find_legacy_default(session: Session) -> Optional[Contract]:
         ).order_by(Contract.name)
     ).all()
     for c in all_adherent:
-        if is_adherent_2026_contract(c):
+        if is_adherent_2026_contract(c) or is_elite_groupe_contract(c):
             continue
         name_lower = (c.name or "").lower()
         if "union" in name_lower or "groupement" in name_lower:
@@ -216,6 +219,8 @@ def select_default_adherent_2026(contracts: List) -> Optional[Contract]:
             continue
         scope = getattr(contract, "scope", ContractScope.ADHERENT)
         if scope not in (ContractScope.ADHERENT, ContractScope.ADHERENT.value):
+            continue
+        if is_elite_groupe_contract(contract):
             continue
         if is_adherent_2026_contract(contract):
             candidates.append(contract)
@@ -251,6 +256,23 @@ def apply_year_contract_policy(
     """
     Applique la politique d'année sur un contrat déjà résolu (assignment ou défaut brut).
     """
+    # Le Contrat Groupe Élite est calculé à part. Même affecté par erreur,
+    # il ne remplace ni la vue 2025 ni Adhérents 2026.
+    if is_elite_groupe_contract(contract):
+        if year is None or year < 2026:
+            legacy = _find_legacy_default(session)
+            print(
+                f"[RESOLVE] year={year}: Contrat Groupe Élite ignoré, "
+                f"legacy '{getattr(legacy, 'name', None)}'"
+            )
+            return legacy
+        adherent_2026 = _find_adherent_2026(session)
+        print(
+            f"[RESOLVE] year={year}: Contrat Groupe Élite ignoré, "
+            f"'{getattr(adherent_2026, 'name', None)}'"
+        )
+        return adherent_2026
+
     # ── RFA 2025 / historique ──
     if year is None or year < 2026:
         if is_adherent_2026_contract(contract) or is_year_2026_only_contract(contract):
@@ -320,6 +342,11 @@ def _resolve_raw_assignment(
         for assignment in all_code_assignments:
             if normalize_value(assignment.target_value) == code_union_norm:
                 contract = session.get(Contract, assignment.contract_id)
+                if contract and is_elite_groupe_contract(contract):
+                    print(
+                        f"[RESOLVE] IGNORE - Contrat Groupe Élite non appliqué à '{code_union}'"
+                    )
+                    continue
                 if contract and contract.is_active and contract.scope == ContractScope.ADHERENT:
                     print(
                         f"[RESOLVE] OK - Contrat trouve via Code Union '{code_union}' "
@@ -345,6 +372,11 @@ def _resolve_raw_assignment(
         for assignment in all_groupe_assignments:
             if normalize_value(assignment.target_value) == groupe_norm:
                 contract = session.get(Contract, assignment.contract_id)
+                if contract and is_elite_groupe_contract(contract):
+                    print(
+                        f"[RESOLVE] IGNORE - Contrat Groupe Élite non appliqué au groupe '{groupe_client}'"
+                    )
+                    continue
                 if contract and contract.is_active and contract.scope == ContractScope.ADHERENT:
                     print(
                         f"[RESOLVE] OK - Contrat trouve via Groupe Client '{groupe_client}' "
@@ -435,11 +467,13 @@ class BatchContractResolver:
             self._by_name: dict = {}
             contracts_map = {c.id: c for c in all_contracts}
             for c in all_contracts:
-                if c.scope == ContractScope.ADHERENT and c.name:
+                if c.scope == ContractScope.ADHERENT and c.name and not is_elite_groupe_contract(c):
                     self._by_name[(c.name or "").strip().upper()] = c
             for a in all_assignments:
                 c = contracts_map.get(a.contract_id)
                 if not c or not c.is_active or c.scope != ContractScope.ADHERENT:
+                    continue
+                if is_elite_groupe_contract(c):
                     continue
                 val = normalize_value(a.target_value)
                 if a.target_type == TargetType.CODE_UNION and val not in self._by_code_union:
@@ -450,6 +484,8 @@ class BatchContractResolver:
             adherent_2026_pool = []
             for c in all_contracts:
                 if c.scope != ContractScope.ADHERENT:
+                    continue
+                if is_elite_groupe_contract(c):
                     continue
                 if is_adherent_2026_contract(c):
                     adherent_2026_pool.append(c)
@@ -465,11 +501,19 @@ class BatchContractResolver:
                         break
             if not self._default_legacy:
                 for c in all_contracts:
-                    if c.scope == ContractScope.ADHERENT and not is_adherent_2026_contract(c):
+                    if (
+                        c.scope == ContractScope.ADHERENT
+                        and not is_adherent_2026_contract(c)
+                        and not is_elite_groupe_contract(c)
+                    ):
                         self._default_legacy = c
                         break
 
     def _apply_year(self, contract: Optional[Contract], year: Optional[int]) -> Optional[Contract]:
+        if is_elite_groupe_contract(contract):
+            if year is None or year < 2026:
+                return self._default_legacy
+            return self._adherent_2026 or self._default_legacy
         if year is None or year < 2026:
             if is_adherent_2026_contract(contract) or is_year_2026_only_contract(contract):
                 return self._default_legacy
@@ -558,9 +602,12 @@ def get_all_union_contracts() -> List[Contract]:
         name_lower = lambda n: (n or "").lower()
         contracts = [
             c for c in all_union
-            if "union" in name_lower(c.name)
-            or "groupement" in name_lower(c.name)
-            or "purflux" in name_lower(c.name)
+            if not is_elite_groupe_contract(c)
+            and (
+                "union" in name_lower(c.name)
+                or "groupement" in name_lower(c.name)
+                or "purflux" in name_lower(c.name)
+            )
         ]
         if len(contracts) < len(all_union):
             excluded = [c.name for c in all_union if c not in contracts]

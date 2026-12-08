@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { FileText, Plus, Copy, Star, Power, Trash2, Pencil, Upload, Loader2, X } from 'lucide-react'
 import { getContracts, createContract, duplicateContract, setDefaultContract, toggleActiveContract, deleteContract, importContractJson } from '../api/client'
+import { isEliteContract } from '../constants/eliteGroupe'
 import ContractEditor from '../components/ContractEditor'
 
 function ContractsPage() {
@@ -203,7 +204,12 @@ function ContractsPage() {
             ) : (
               contracts.filter(c => c.scope === scopeFilter).map((contract) => (
                 <tr key={contract.id}>
-                  <td className="font-medium">{contract.name}</td>
+                  <td className="font-medium">
+                    {contract.name}
+                    {isEliteContract(contract) && (
+                      <div className="text-xs text-amber-200/90 mt-1">Aucun groupe rattaché — ne pas affecter</div>
+                    )}
+                  </td>
                   <td>
                     <span className={`px-2 py-0.5 rounded text-xs font-medium ${contract.scope === 'UNION' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-indigo-500/20 text-indigo-300'}`}>
                       {contract.scope === 'UNION' ? 'Union (DAF)' : 'Adhérent'}
@@ -240,7 +246,7 @@ function ContractsPage() {
                     >
                       <Copy className="w-4 h-4" />
                     </button>
-                    {!contract.is_default && (
+                    {!contract.is_default && !isEliteContract(contract) && (
                       <button
                         onClick={() => handleSetDefault(contract.id)}
                         className="glass-btn-icon text-yellow-400 hover:text-yellow-300"
