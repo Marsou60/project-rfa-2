@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { clickOpeningAdCta, dismissOpeningAd, getImageUrl, getOpeningAdToday } from '../api/client'
+import { openingAdFrame } from '../openingAdFrame'
 
 function richParts(text) {
   return String(text || '').split(/(\*\*[^*]+\*\*)/g).map((part, index) => {
@@ -21,6 +22,25 @@ export default function OpeningAd({ ad, preview = false, onDismiss, onCta }) {
   const benefits = (ad?.benefits || []).map((item) => String(item || '').trim()).filter(Boolean).slice(0, 4)
   const image = !imageFailed && ad?.image_url ? getImageUrl(ad.image_url) : null
   const hasCta = Boolean(ad?.cta_label && ad?.cta_url)
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window === 'undefined' ? 390 : window.innerWidth,
+    height: typeof window === 'undefined' ? 844 : window.innerHeight,
+  }))
+  const [natural, setNatural] = useState({ width: 936, height: 1024 })
+
+  useEffect(() => {
+    const onResize = () => setViewport({ width: window.innerWidth, height: window.innerHeight })
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const frame = openingAdFrame({
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+    imageWidth: natural.width,
+    imageHeight: natural.height,
+    hasCta,
+  })
 
   useEffect(() => {
     setLeft(seconds)
@@ -76,33 +96,24 @@ export default function OpeningAd({ ad, preview = false, onDismiss, onCta }) {
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black"
+      className="fixed inset-0 z-[80] flex items-center justify-center overflow-hidden bg-black"
       role="dialog"
       aria-modal="true"
       aria-label="Publicité"
     >
-      <article className="relative h-full max-h-full w-full overflow-hidden bg-[#070B14] sm:h-[min(92dvh,860px)] sm:max-h-[92dvh] sm:w-auto sm:aspect-[9/16] sm:rounded-[28px] sm:shadow-[0_30px_80px_rgba(0,0,0,0.65)] sm:ring-1 sm:ring-white/15">
-        {image ? (
-          <img
-            src={image}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-            onError={() => setImageFailed(true)}
-          />
-        ) : (
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,#fb923c_0%,#c2410c_26%,#1e1b4b_62%,#070B14_100%)]" />
-        )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/10 to-black/80" />
-
-        <div className="absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 px-4 pt-[max(14px,env(safe-area-inset-top))]">
-          <span className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-white backdrop-blur-md">
-            Publicité
+      <article
+        className="flex w-full max-w-full flex-col overflow-hidden bg-[#070B14] sm:rounded-[28px] sm:ring-1 sm:ring-white/15"
+        style={{ width: frame.cardWidth, height: frame.cardHeight, maxHeight: '100dvh' }}
+      >
+        <header
+          className="flex shrink-0 items-center justify-between gap-3 px-3"
+          style={{ height: frame.topBar }}
+        >
+          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-white">
+            {preview ? 'Aperçu' : 'Publicité'}
           </span>
           {left > 0 ? (
-            <span
-              className="pointer-events-none rounded-full bg-black/60 px-3 py-2 text-sm font-semibold text-white backdrop-blur-md"
-              aria-live="polite"
-            >
+            <span className="pointer-events-none rounded-full bg-white/10 px-3 py-2 text-sm font-semibold text-white" aria-live="polite">
               Passer dans {left} s
             </span>
           ) : (
@@ -112,48 +123,72 @@ export default function OpeningAd({ ad, preview = false, onDismiss, onCta }) {
               onClick={dismiss}
               disabled={busy}
               aria-label="Fermer la publicité"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-black/75 text-white ring-1 ring-white/40 backdrop-blur-md transition hover:bg-black focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300"
             >
               <X className="h-6 w-6" strokeWidth={2.5} />
             </button>
           )}
+        </header>
+
+        <div
+          className="flex w-full shrink-0 items-center justify-center"
+          style={{ height: frame.slotHeight }}
+        >
+          {image ? (
+            <img
+              src={image}
+              alt=""
+              width={frame.imageWidth}
+              height={frame.imageHeight}
+              className="object-contain"
+              style={{ width: frame.imageWidth, height: frame.imageHeight, maxWidth: '100%' }}
+              onLoad={(event) => {
+                const img = event.currentTarget
+                if (img.naturalWidth && img.naturalHeight) {
+                  setNatural({ width: img.naturalWidth, height: img.naturalHeight })
+                }
+              }}
+              onError={() => setImageFailed(true)}
+            />
+          ) : (
+            <div
+              className="w-full bg-[radial-gradient(circle_at_50%_30%,#fb923c_0%,#7c2d12_42%,#070B14_100%)]"
+              style={{ height: Math.min(frame.slotHeight, 220) }}
+            />
+          )}
         </div>
 
-        <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-[max(18px,env(safe-area-inset-bottom))]">
-          {preview && (
-            <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-orange-200">
-              Aperçu — vue non enregistrée
-            </p>
-          )}
-          <h1 className="text-[1.85rem] font-black leading-[1.05] text-white drop-shadow-lg sm:text-4xl">
-            {ad?.title}
-          </h1>
-          {ad?.body ? (
-            <p className="mt-3 line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-white/90 sm:text-base">
-              {richParts(ad.body)}
+        <div className="shrink-0 overflow-y-auto px-4" style={{ maxHeight: frame.textMax }}>
+          {preview ? (
+            <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-orange-200">
+              Vue non enregistrée
             </p>
           ) : null}
+          <h1 className="text-xl font-black leading-tight text-white">{ad?.title}</h1>
+          {ad?.body ? (
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/90">{richParts(ad.body)}</p>
+          ) : null}
           {benefits.length > 0 && (
-            <ul className="mt-3 space-y-1.5">
+            <ul className="mt-2 space-y-1">
               {benefits.map((item, index) => (
-                <li key={`${index}-${item}`} className="flex gap-2 text-sm font-semibold text-white sm:text-base">
-                  <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-orange-400" />
-                  <span>{item}</span>
-                </li>
+                <li key={`${index}-${item}`} className="text-sm font-semibold text-white">{item}</li>
               ))}
             </ul>
           )}
-          {hasCta && (
+          {error && <p className="mt-2 text-center text-sm font-semibold text-red-200">{error}</p>}
+        </div>
+
+        {hasCta ? (
+          <div className="mt-auto flex shrink-0 items-center px-3" style={{ height: frame.cta }}>
             <button
               type="button"
               onClick={openCta}
-              className="mt-5 flex h-14 w-full items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-amber-400 text-lg font-black text-[#1c0a00] shadow-[0_10px_30px_rgba(249,115,22,0.45)] transition hover:from-orange-400 hover:to-amber-300"
+              className="flex h-14 w-full items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-amber-400 text-lg font-black text-[#1c0a00]"
             >
               {ad.cta_label}
             </button>
-          )}
-          {error && <p className="mt-3 text-center text-sm font-semibold text-red-200">{error}</p>}
-        </div>
+          </div>
+        ) : null}
       </article>
     </div>
   )

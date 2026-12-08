@@ -4,6 +4,7 @@ import {
   Linking,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { openingAdFrame } from '../openingAd/frame';
 import {
   clickOpeningAdCta,
   dismissOpeningAd,
@@ -79,14 +81,22 @@ export function OpeningAd({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [imageFailed, setImageFailed] = useState(false);
+  const [natural, setNatural] = useState({ width: 936, height: 1024 });
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const wide = width >= 768;
-  const posterWidth = wide ? Math.min(420, height * 0.92 * 9 / 16) : width;
-  const posterHeight = wide ? Math.min(height * 0.92, posterWidth * 16 / 9) : height;
   const image = !imageFailed ? mediaUrl(ad.image_url) : null;
   const benefits = (ad.benefits || []).map((item) => String(item || '').trim()).filter(Boolean).slice(0, 4);
   const hasCta = Boolean(ad.cta_label && ad.cta_url);
+  const wide = width >= 768;
+  const frame = openingAdFrame({
+    viewportWidth: width,
+    viewportHeight: height,
+    insetTop: insets.top,
+    insetBottom: insets.bottom,
+    imageWidth: natural.width,
+    imageHeight: natural.height,
+    hasCta,
+  });
 
   useEffect(() => {
     setLeft(seconds);
@@ -128,29 +138,8 @@ export function OpeningAd({
       statusBarTranslucent
     >
       <View style={styles.backdrop}>
-        <View style={[styles.poster, { width: posterWidth, height: posterHeight }, wide && styles.posterWide]}>
-          {image ? (
-            <Image
-              source={{ uri: image }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="cover"
-              onError={() => setImageFailed(true)}
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <LinearGradient
-              colors={['#fb923c', '#c2410c', '#1e1b4b', '#070B14']}
-              locations={[0, 0.26, 0.62, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-          )}
-          <LinearGradient
-            colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0.08)', 'rgba(0,0,0,0.82)']}
-            locations={[0, 0.42, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-
-          <View style={[styles.topBar, { paddingTop: Math.max(14, insets.top) }]}>
+        <View style={[styles.poster, { width: frame.cardWidth, height: frame.cardHeight }, wide && styles.posterWide]}>
+          <View style={[styles.topBar, { height: frame.topBar, paddingTop: insets.top }]}>
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{preview ? 'Aperçu' : 'Publicité'}</Text>
             </View>
@@ -171,19 +160,45 @@ export function OpeningAd({
             )}
           </View>
 
-          <View style={[styles.copy, { paddingBottom: Math.max(18, insets.bottom) }]}>
+          <View style={[styles.imageSlot, { height: frame.slotHeight }]}>
+            {image ? (
+              <Image
+                source={{ uri: image }}
+                style={{ width: frame.imageWidth, height: frame.imageHeight }}
+                resizeMode="contain"
+                onLoad={(event) => {
+                  const source = event.nativeEvent.source;
+                  if (source?.width && source?.height) {
+                    setNatural({ width: source.width, height: source.height });
+                  }
+                }}
+                onError={() => setImageFailed(true)}
+                accessibilityIgnoresInvertColors
+              />
+            ) : (
+              <LinearGradient
+                colors={['#fb923c', '#7c2d12', '#070B14']}
+                style={{ width: '100%', height: Math.min(frame.slotHeight, 180) }}
+              />
+            )}
+          </View>
+
+          <ScrollView style={{ maxHeight: frame.textMax }} contentContainerStyle={styles.copy}>
             <Text style={styles.title}>{ad.title}</Text>
-            {!!ad.body && <Text style={styles.body} numberOfLines={4}>{ad.body}</Text>}
+            {!!ad.body && <Text style={styles.body}>{ad.body}</Text>}
             {benefits.map((item) => (
               <Text key={item} style={styles.benefit}>• {item}</Text>
             ))}
-            {hasCta && (
+            {!!error && <Text style={styles.error}>{error}</Text>}
+          </ScrollView>
+
+          {hasCta ? (
+            <View style={[styles.ctaBar, { height: frame.cta, paddingBottom: insets.bottom, marginTop: 'auto' }]}>
               <Pressable onPress={openCta} style={styles.cta} accessibilityRole="button">
                 <Text style={styles.ctaText}>{ad.cta_label}</Text>
               </Pressable>
-            )}
-            {!!error && <Text style={styles.error}>{error}</Text>}
-          </View>
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -205,15 +220,15 @@ const styles = StyleSheet.create({
     borderRadius: 28,
   },
   topBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 2,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+  },
+  imageSlot: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badge: {
     backgroundColor: 'rgba(0,0,0,0.62)',
@@ -255,17 +270,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   copy: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 2,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
   },
   title: {
     color: colors.white,
-    fontSize: 32,
-    lineHeight: 36,
+    fontSize: 22,
+    lineHeight: 26,
     fontWeight: '900',
   },
   body: {
@@ -280,8 +291,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
+  ctaBar: {
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
   cta: {
-    marginTop: 18,
     height: 56,
     borderRadius: 999,
     backgroundColor: colors.orange,
