@@ -97,3 +97,46 @@ export function isUnionRole(role?: string | null): boolean {
 export function isAdherentRole(role?: string | null): boolean {
   return (role || '').toUpperCase() === 'ADHERENT';
 }
+
+export type OpeningAdPayload = {
+  id: number;
+  title: string;
+  body?: string;
+  benefits?: string[];
+  image_url?: string | null;
+  cta_label?: string | null;
+  cta_url?: string | null;
+  countdown_seconds?: number;
+};
+
+export async function getOpeningAdToday(): Promise<{
+  show: boolean;
+  reason?: string | null;
+  announcement: OpeningAdPayload | null;
+}> {
+  const { data } = await api.get('/opening-announcements/today');
+  return data;
+}
+
+export async function dismissOpeningAd(announcementId: number) {
+  const { data } = await api.post('/opening-announcements/today/dismiss', {
+    announcement_id: announcementId,
+    channel: 'mobile',
+  });
+  return data;
+}
+
+export async function clickOpeningAdCta(announcementId: number) {
+  const { data } = await api.post('/opening-announcements/today/cta', {
+    announcement_id: announcementId,
+    channel: 'mobile',
+  });
+  return data;
+}
+
+export function mediaUrl(path?: string | null): string | null {
+  if (!path) return null;
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  if (path.startsWith('/api/')) return `${getApiRoot().replace(/\/api$/, '')}${path}`;
+  return path;
+}

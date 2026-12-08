@@ -18,6 +18,7 @@ _FOLDER_MAP = {
     "avatars":        "avatars",
     "logos":          "logos",
     "supplier_logos": "supplier-logos",
+    "opening":        "opening",
 }
 
 
@@ -61,12 +62,13 @@ def _upload_to_supabase(content: bytes, filename: str, folder: str, content_type
 
 
 def _upload_to_disk(content: bytes, filename: str, folder: str) -> str:
-    from app.database import UPLOADS_DIR, AVATARS_DIR, LOGOS_DIR, SUPPLIER_LOGOS_DIR
+    from app.database import UPLOADS_DIR, AVATARS_DIR, LOGOS_DIR, SUPPLIER_LOGOS_DIR, OPENING_DIR
     dir_map = {
         "ads":            UPLOADS_DIR,
         "avatars":        AVATARS_DIR,
         "logos":          LOGOS_DIR,
         "supplier_logos": SUPPLIER_LOGOS_DIR,
+        "opening":        OPENING_DIR,
     }
     directory = dir_map.get(folder, UPLOADS_DIR)
     os.makedirs(directory, exist_ok=True)

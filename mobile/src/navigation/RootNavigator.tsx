@@ -32,6 +32,7 @@ import { mapDemoEnabled } from '../map/demoMode';
 import { AppArea, locationFromNav } from './appLocation';
 import { applyNavLocation } from './applyNavLocation';
 import { installWebHistory, notifyWebHistory } from './webHistory';
+import { OpeningAdGate } from '../components/OpeningAdGate';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -364,14 +365,17 @@ export function RootNavigator() {
   else if (user) stack = area === 'union' ? <UnionStack /> : <AdherentStack />;
 
   return (
-    <NavigationContainer
-      ref={navRef}
-      theme={navTheme}
-      onReady={() => setNavReady(true)}
-      onStateChange={() => notifyWebHistory()}
-    >
-      {stack}
-    </NavigationContainer>
+    <>
+      <NavigationContainer
+        ref={navRef}
+        theme={navTheme}
+        onReady={() => setNavReady(true)}
+        onStateChange={() => notifyWebHistory()}
+      >
+        {stack}
+      </NavigationContainer>
+      {user ? <OpeningAdGate /> : null}
+    </>
   );
 }
 

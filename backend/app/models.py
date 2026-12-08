@@ -5,7 +5,7 @@ from sqlmodel import SQLModel, Field, Relationship
 from typing import Optional, List, Dict
 from datetime import date, datetime, timezone
 from enum import Enum
-from sqlalchemy import CheckConstraint, DateTime, Index, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, DateTime, Index, JSON, UniqueConstraint
 
 
 class RuleScope(str, Enum):
@@ -330,6 +330,69 @@ class ElitePlatformCa(SQLModel, table=True):
     year: int
     ca_ht: float = Field(default=0)
     source: str = Field(default="external")
+
+
+class AppAnnouncement(SQLModel, table=True):
+    """Pub d'ouverture. Créée par le script SQL, pas au démarrage."""
+    __tablename__ = "app_announcement"
+    __table_args__ = (
+        CheckConstraint(
+            "countdown_seconds >= 1 AND countdown_seconds <= 60",
+            name="app_announcement_countdown_check",
+        ),
+        CheckConstraint(
+            "audience IN ('union', 'adherents', 'all')",
+            name="app_announcement_audience_check",
+        ),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    title: str
+    body: str = ""
+    benefits: Optional[list] = Field(default=None, sa_column=Column(JSON, nullable=True))
+    image_url: Optional[str] = None
+    cta_label: Optional[str] = None
+    cta_url: Optional[str] = None
+    countdown_seconds: int = 5
+    audience: str = "adherents"
+    is_active: bool = False
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_type=DateTime(timezone=True),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_type=DateTime(timezone=True),
+    )
+
+
+class AppAnnouncementView(SQLModel, table=True):
+    """Fermeture journalière (Europe/Paris) ou clic sur le bouton de la pub."""
+    __tablename__ = "app_announcement_view"
+    __table_args__ = (
+        UniqueConstraint(
+            "announcement_id",
+            "user_id",
+            "viewed_on",
+            name="app_announcement_view_once_per_day",
+        ),
+        CheckConstraint(
+            "channel IN ('web', 'mobile')",
+            name="app_announcement_view_channel_check",
+        ),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    announcement_id: int = Field(foreign_key="app_announcement.id", index=True)
+    user_id: int = Field(index=True)
+    username: str
+    display_name: Optional[str] = None
+    viewed_on: date
+    viewed_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    channel: str
+    dismissed: bool = False
+    cta_clicked: bool = False
+    cta_clicked_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
 
 
 

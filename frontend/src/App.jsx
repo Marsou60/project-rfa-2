@@ -29,6 +29,8 @@ import RecapPage from './pages/RecapPage'
 import ClientSpacePage from './pages/ClientSpacePage'
 import UnionSpacePage from './pages/UnionSpacePage'
 import AdsPage from './pages/AdsPage'
+import OpeningAdPage from './pages/OpeningAdPage'
+import { OpeningAdGate } from './components/OpeningAd'
 import UsersPage from './pages/UsersPage'
 import SettingsPage from './pages/SettingsPage'
 import TestRawImportPage from './pages/TestRawImportPage'
@@ -184,7 +186,7 @@ function AppContent() {
   const effectivePage = needsImport && !currentImportId ? 'upload' : currentPage
 
   // Pages accessibles uniquement aux admins
-  const adminOnlyPages = ['contracts', 'assignments', 'elite-groupe', 'ads', 'users', 'settings', 'upload', 'clients', 'recap', 'margin-simulator', 'paul', 'union-space', 'pure-data-platform-import', 'pure-data-monthly-import']
+  const adminOnlyPages = ['contracts', 'assignments', 'elite-groupe', 'ads', 'opening-ad', 'users', 'settings', 'upload', 'clients', 'recap', 'margin-simulator', 'paul', 'union-space', 'pure-data-platform-import', 'pure-data-monthly-import']
   // Pages accessibles aux commerciaux (Nicolas + Nathalie)
   const commercialPages = ['hub', 'client-space', 'genie', 'pure-data', 'pure-data-monthly', 'nathalie', 'impayes']
 
@@ -202,6 +204,7 @@ function AppContent() {
   return (
     <div className="glass-background">
       <AppUpdaterEffect updater={updater} />
+      <OpeningAdGate />
       {/* Overlay progression mise à jour (depuis bouton header) */}
       {downloading && (
         <UpdateProgressOverlay progress={progress} version={update?.version} error={updateError} />
@@ -506,7 +509,7 @@ function AppContent() {
                   {/* ── Plus ── */}
                   <div className="relative dropdown-container">
                     <NavButton
-                      active={['contracts','assignments','elite-groupe','ads','users','settings','upload','test-raw-import','pure-data-platform-import','pure-data-monthly-import'].includes(effectivePage)}
+                      active={['contracts','assignments','elite-groupe','ads','opening-ad','users','settings','upload','test-raw-import','pure-data-platform-import','pure-data-monthly-import'].includes(effectivePage)}
                       onClick={() => setOpenMenu(openMenu === 'more' ? null : 'more')}
                       icon={<MoreHorizontal className="w-4 h-4" />}
                       label="Plus"
@@ -550,6 +553,11 @@ function AppContent() {
                           className={`glass-dropdown-item w-full text-left text-sm ${effectivePage === 'ads' ? 'active' : ''}`}>
                           <Megaphone className="w-4 h-4" />
                           <span>Publicités</span>
+                        </button>
+                        <button onClick={() => { setCurrentPage('opening-ad'); setOpenMenu(null) }}
+                          className={`glass-dropdown-item w-full text-left text-sm ${effectivePage === 'opening-ad' ? 'active' : ''}`}>
+                          <Sparkles className="w-4 h-4 text-orange-300" />
+                          <span>Pub d'ouverture</span>
                         </button>
                         <div className="border-t border-white/10 my-1" />
                         <button onClick={() => { setCurrentPage('test-raw-import'); setOpenMenu(null) }}
@@ -744,6 +752,9 @@ function AppContent() {
         )}
         {effectivePage === 'ads' && isAdmin && (
           <AdsPage />
+        )}
+        {effectivePage === 'opening-ad' && isAdmin && (
+          <OpeningAdPage />
         )}
         {effectivePage === 'users' && isAdmin && (
           <UsersPage />

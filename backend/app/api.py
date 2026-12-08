@@ -61,7 +61,7 @@ from app.schemas import (
     UserResponse,
     LoginActivityResponse,
 )
-from app.database import get_session, hash_password, verify_password, UPLOADS_DIR, AVATARS_DIR, LOGOS_DIR, SUPPLIER_LOGOS_DIR
+from app.database import get_session, hash_password, verify_password, UPLOADS_DIR, AVATARS_DIR, LOGOS_DIR, SUPPLIER_LOGOS_DIR, OPENING_DIR
 from app.models import Contract, ContractRule, ContractAssignment, ContractOverride, RuleScope, TargetType, OverrideTierType, Ad, User, UserRole, AppSettings, SupplierLogo, CotisationSetting, BonusSetting
 from app.services import nathalie_service, impayes_service
 from app.services.login_events import list_login_activity, record_login_event
@@ -7306,5 +7306,156 @@ def push_palier_mois(
     preview["sent"] = any(item["sent"] for item in deliveries)
     preview["deliveries"] = deliveries
     return preview
+
+
+# ==================== PUB D'OUVERTURE ====================
+
+def _opening_call(fn, *args, **kwargs):
+    from app.services.opening_announcement import AnnouncementError
+    try:
+        return fn(*args, **kwargs)
+    except AnnouncementError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail)
+
+
+def _opening_body(payload: Optional[dict]) -> dict:
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Corps de requête invalide.")
+    return payload
+
+
+@router.get("/opening-announcements/today")
+def opening_announcement_today(
+    user: Optional[User] = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Faut-il afficher la pub aujourd'hui pour la personne connectée ?"""
+    if not user:
+        raise HTTPException(status_code=401, detail="Non authentifié")
+    from app.services import opening_announcement as encart
+    return _opening_call(encart.today_for_user, session, user)
+
+
+@router.post("/opening-announcements/today/dismiss")
+def opening_announcement_dismiss(
+    payload: Dict[str, Any] = Body(default=None),
+    user: Optional[User] = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Enregistre la fermeture par la croix. Une fois par jour et par personne."""
+    if not user:
+        raise HTTPException(status_code=401, detail="Non authentifié")
+    body = _opening_body(payload)
+    from app.services import opening_announcement as encart
+    return _opening_call(
+        encart.dismiss,
+        session,
+        user,
+        body.get("announcement_id"),
+        body.get("channel"),
+    )
+
+
+@router.post("/opening-announcements/today/cta")
+def opening_announcement_cta(
+    payload: Dict[str, Any] = Body(default=None),
+    user: Optional[User] = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Enregistre le clic sur le bouton. La pub reste affichée."""
+    if not user:
+        raise HTTPException(status_code=401, detail="Non authentifié")
+    body = _opening_body(payload)
+    from app.services import opening_announcement as encart
+    return _opening_call(
+        encart.click_cta,
+        session,
+        user,
+        body.get("announcement_id"),
+        body.get("channel"),
+    )
+
+
+@router.get("/opening-announcements")
+def opening_announcements_list(
+    _admin: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    from app.services import opening_announcement as encart
+    return _opening_call(encart.list_announcements, session)
+
+
+@router.post("/opening-announcements")
+def opening_announcements_create(
+    payload: Dict[str, Any] = Body(default=None),
+    _admin: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    from app.services import opening_announcement as encart
+    return _opening_call(encart.create_announcement, session, _opening_body(payload))
+
+
+@router.put("/opening-announcements/{announcement_id}")
+def opening_announcements_update(
+    announcement_id: int,
+    payload: Dict[str, Any] = Body(default=None),
+    _admin: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    from app.services import opening_announcement as encart
+    return _opening_call(
+        encart.update_announcement,
+        session,
+        announcement_id,
+        _opening_body(payload),
+    )
+
+
+@router.delete("/opening-announcements/{announcement_id}")
+def opening_announcements_delete(
+    announcement_id: int,
+    _admin: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    from app.services import opening_announcement as encart
+    return _opening_call(encart.delete_announcement, session, announcement_id)
+
+
+@router.get("/opening-announcements/{announcement_id}/stats")
+def opening_announcements_stats(
+    announcement_id: int,
+    _admin: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    from app.services import opening_announcement as encart
+    return _opening_call(encart.stats_for, session, announcement_id)
+
+
+@router.post("/uploads/opening")
+async def upload_opening_image(
+    file: UploadFile = File(...),
+    admin: User = Depends(require_admin),
+):
+    """Upload du visuel de la pub d'ouverture (admin). Même stockage que les autres images."""
+    allowed_types = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/svg+xml", "image/pjpeg"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail=f"Type non supporté: {file.content_type}")
+    ext = os.path.splitext(file.filename)[1] if file.filename else ".png"
+    filename = f"{uuid.uuid4().hex}{ext}"
+    try:
+        from app.services.supabase_storage import upload_image
+        content = await file.read()
+        url = upload_image(content, filename, "opening", file.content_type or "image/jpeg")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Erreur upload: {str(exc)}")
+    return {"filename": filename, "url": url}
+
+
+@router.get("/uploads/opening/{filename}")
+async def get_opening_image(filename: str):
+    filepath = os.path.join(OPENING_DIR, filename)
+    if not os.path.exists(filepath):
+        raise HTTPException(status_code=404, detail="Image non trouvée")
+    return FileResponse(filepath)
 
 

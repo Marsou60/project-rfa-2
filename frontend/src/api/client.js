@@ -291,6 +291,61 @@ export const deleteAd = async (adId) => {
   return response.data
 }
 
+export const getOpeningAdToday = async () => {
+  const response = await api.get('/opening-announcements/today')
+  return response.data
+}
+
+export const dismissOpeningAd = async (announcementId, channel = 'web') => {
+  const response = await api.post('/opening-announcements/today/dismiss', {
+    announcement_id: announcementId,
+    channel,
+  })
+  return response.data
+}
+
+export const clickOpeningAdCta = async (announcementId, channel = 'web') => {
+  const response = await api.post('/opening-announcements/today/cta', {
+    announcement_id: announcementId,
+    channel,
+  })
+  return response.data
+}
+
+export const listOpeningAds = async () => {
+  const response = await api.get('/opening-announcements')
+  return response.data
+}
+
+export const createOpeningAd = async (ad) => {
+  const response = await api.post('/opening-announcements', ad)
+  return response.data
+}
+
+export const updateOpeningAd = async (adId, ad) => {
+  const response = await api.put(`/opening-announcements/${adId}`, ad)
+  return response.data
+}
+
+export const deleteOpeningAd = async (adId) => {
+  const response = await api.delete(`/opening-announcements/${adId}`)
+  return response.data
+}
+
+export const getOpeningAdStats = async (adId) => {
+  const response = await api.get(`/opening-announcements/${adId}/stats`)
+  return response.data
+}
+
+export const uploadOpeningImage = async (file) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await api.post('/uploads/opening', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return response.data
+}
+
 // ==================== EXPORT PDF ====================
 
 function uint8IsPdf(u8) {
