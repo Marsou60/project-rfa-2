@@ -16,6 +16,8 @@ export type OpeningAdForm = {
   countdown_seconds: string;
   audience: Audience;
   is_active: boolean;
+  /** Vide : la pub passe à la fin du carrousel. */
+  position: string;
 };
 
 export function isAdminRole(role?: string | null): boolean {
@@ -33,6 +35,7 @@ export function emptyOpeningAdForm(): OpeningAdForm {
     countdown_seconds: '5',
     audience: 'adherents',
     is_active: false,
+    position: '',
   };
 }
 
@@ -46,6 +49,7 @@ export function formFromOpeningAd(ad: {
   countdown_seconds?: number;
   audience?: string;
   is_active?: boolean;
+  position?: number;
 }): OpeningAdForm {
   const benefits = [...(ad.benefits || [])];
   while (benefits.length < 4) benefits.push('');
@@ -62,11 +66,13 @@ export function formFromOpeningAd(ad: {
     countdown_seconds: String(ad.countdown_seconds || 5),
     audience,
     is_active: !!ad.is_active,
+    position: typeof ad.position === 'number' ? String(ad.position) : '',
   };
 }
 
 export function openingAdPayload(form: OpeningAdForm) {
   const countdown = Number(form.countdown_seconds);
+  const position = form.position.trim() === '' ? NaN : Number(form.position);
   return {
     title: form.title.trim(),
     body: form.body.trim(),
@@ -77,6 +83,7 @@ export function openingAdPayload(form: OpeningAdForm) {
     countdown_seconds: Number.isFinite(countdown) && countdown > 0 ? countdown : 5,
     audience: form.audience,
     is_active: !!form.is_active,
+    position: Number.isInteger(position) && position >= 0 && position <= 9999 ? position : null,
   };
 }
 
