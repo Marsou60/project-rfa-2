@@ -41,6 +41,7 @@ export default function OpeningAd({ ad, preview = false, onDismiss, onCta }) {
     imageWidth: natural.width,
     imageHeight: natural.height,
     hasCta,
+    hasImage: Boolean(image),
   })
 
   useEffect(() => {
@@ -131,11 +132,11 @@ export default function OpeningAd({ ad, preview = false, onDismiss, onCta }) {
           )}
         </header>
 
-        <div
-          className="flex w-full shrink-0 items-center justify-center"
-          style={{ height: frame.slotHeight }}
-        >
-          {image ? (
+        {image ? (
+          <div
+            className="flex w-full shrink-0 items-center justify-center"
+            style={{ height: frame.slotHeight }}
+          >
             <img
               src={image}
               alt=""
@@ -151,21 +152,19 @@ export default function OpeningAd({ ad, preview = false, onDismiss, onCta }) {
               }}
               onError={() => setImageFailed(true)}
             />
-          ) : (
-            <div
-              className="w-full bg-[radial-gradient(circle_at_50%_30%,#fb923c_0%,#7c2d12_42%,#070B14_100%)]"
-              style={{ height: Math.min(frame.slotHeight, 220) }}
-            />
-          )}
-        </div>
+          </div>
+        ) : null}
 
-        <div className="shrink-0 overflow-y-auto px-4" style={{ maxHeight: frame.textMax }}>
+        <div
+          className={`shrink-0 overflow-y-auto px-4 ${image ? '' : 'my-auto'}`}
+          style={{ maxHeight: frame.textMax }}
+        >
           {preview ? (
             <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-orange-200">
               Vue non enregistrée
             </p>
           ) : null}
-          <h1 className="text-xl font-black leading-tight text-white">{ad?.title}</h1>
+          <h1 className={`${image ? 'text-xl' : 'text-2xl'} font-black leading-tight text-white`}>{ad?.title}</h1>
           {ad?.body ? (
             <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/90">{richParts(ad.body)}</p>
           ) : null}

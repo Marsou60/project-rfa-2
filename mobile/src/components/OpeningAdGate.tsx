@@ -10,7 +10,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openingAdFrame } from '../openingAd/frame';
 import { claimOpeningAdLaunch } from '../openingAd/launch';
@@ -98,6 +97,7 @@ export function OpeningAd({
     imageWidth: natural.width,
     imageHeight: natural.height,
     hasCta,
+    hasImage: Boolean(image),
   });
 
   useEffect(() => {
@@ -162,8 +162,8 @@ export function OpeningAd({
             )}
           </View>
 
-          <View style={[styles.imageSlot, { height: frame.slotHeight }]}>
-            {image ? (
+          {image ? (
+            <View style={[styles.imageSlot, { height: frame.slotHeight }]}>
               <Image
                 source={{ uri: image }}
                 style={{ width: frame.imageWidth, height: frame.imageHeight }}
@@ -177,15 +177,13 @@ export function OpeningAd({
                 onError={() => setImageFailed(true)}
                 accessibilityIgnoresInvertColors
               />
-            ) : (
-              <LinearGradient
-                colors={['#fb923c', '#7c2d12', '#070B14']}
-                style={{ width: '100%', height: Math.min(frame.slotHeight, 180) }}
-              />
-            )}
-          </View>
+            </View>
+          ) : null}
 
-          <ScrollView style={{ maxHeight: frame.textMax }} contentContainerStyle={styles.copy}>
+          <ScrollView
+            style={{ maxHeight: frame.textMax, flexGrow: 0 }}
+            contentContainerStyle={[styles.copy, !image && styles.copyCentered]}
+          >
             <Text style={styles.title}>{ad.title}</Text>
             {!!ad.body && <Text style={styles.body}>{ad.body}</Text>}
             {benefits.map((item) => (
@@ -274,6 +272,10 @@ const styles = StyleSheet.create({
   copy: {
     paddingHorizontal: 16,
     paddingBottom: 8,
+  },
+  copyCentered: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   title: {
     color: colors.white,
