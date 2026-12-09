@@ -7356,6 +7356,26 @@ def opening_announcement_dismiss(
     )
 
 
+@router.post("/opening-announcements/today/seen")
+def opening_announcement_seen(
+    payload: Dict[str, Any] = Body(default=None),
+    user: Optional[User] = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Enregistre qu'une pub du carrousel a réellement été affichée."""
+    if not user:
+        raise HTTPException(status_code=401, detail="Non authentifié")
+    body = _opening_body(payload)
+    from app.services import opening_announcement as encart
+    return _opening_call(
+        encart.seen,
+        session,
+        user,
+        body.get("announcement_id"),
+        body.get("channel"),
+    )
+
+
 @router.post("/opening-announcements/today/cta")
 def opening_announcement_cta(
     payload: Dict[str, Any] = Body(default=None),
@@ -7409,6 +7429,19 @@ def opening_announcements_update(
         announcement_id,
         _opening_body(payload),
     )
+
+
+@router.post("/opening-announcements/{announcement_id}/move")
+def opening_announcements_move(
+    announcement_id: int,
+    payload: Dict[str, Any] = Body(default=None),
+    _admin: User = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    """Monte (up) ou descend (down) une pub dans l'ordre du carrousel."""
+    body = _opening_body(payload)
+    from app.services import opening_announcement as encart
+    return _opening_call(encart.move_announcement, session, announcement_id, body.get("direction"))
 
 
 @router.delete("/opening-announcements/{announcement_id}")

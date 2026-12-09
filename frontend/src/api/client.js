@@ -304,6 +304,19 @@ export const dismissOpeningAd = async (announcementId, channel = 'web') => {
   return response.data
 }
 
+export const seenOpeningAd = async (announcementId, channel = 'web') => {
+  const response = await api.post('/opening-announcements/today/seen', {
+    announcement_id: announcementId,
+    channel,
+  })
+  return response.data
+}
+
+export const moveOpeningAd = async (adId, direction) => {
+  const response = await api.post(`/opening-announcements/${adId}/move`, { direction })
+  return response.data
+}
+
 export const clickOpeningAdCta = async (announcementId, channel = 'web') => {
   const response = await api.post('/opening-announcements/today/cta', {
     announcement_id: announcementId,

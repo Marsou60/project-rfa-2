@@ -356,6 +356,7 @@ class AppAnnouncement(SQLModel, table=True):
     countdown_seconds: int = 5
     audience: str = "adherents"
     is_active: bool = False
+    position: int = 0
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_type=DateTime(timezone=True),

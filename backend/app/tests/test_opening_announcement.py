@@ -161,6 +161,27 @@ def test_sql_is_additive_and_keeps_rls():
     assert all("app_announcement" in statement for statement in drops)
 
 
+CAROUSEL_SQL_DIR = Path(__file__).resolve().parents[2] / "sql" / "2026-12-09_encart_carrousel"
+
+
+def test_carousel_sql_is_additive_and_only_touches_the_feature_table():
+    apply_sql = (CAROUSEL_SQL_DIR / "01_apply.sql").read_text(encoding="utf-8")
+    rollback_sql = (CAROUSEL_SQL_DIR / "02_rollback.sql").read_text(encoding="utf-8")
+    verify_sql = (CAROUSEL_SQL_DIR / "03_verify.sql").read_text(encoding="utf-8")
+    for script in (apply_sql, rollback_sql, verify_sql):
+        assert "nathalie_adherents" not in script.lower()
+        assert not re.search(r"(?i)\bpolicy\b|row level security|\bgrant\b|\brevoke\b", script.replace("RLS", ""))
+    code = re.sub(r"--[^\n]*", "", apply_sql)
+    assert not re.search(r"(?im)^\s*delete\s", code)
+    assert not re.search(r"(?i)drop\s+(table|column)", code)
+    assert not re.search(r"(?i)truncate", code)
+    assert "ADD COLUMN IF NOT EXISTS position integer NOT NULL DEFAULT 0" in code
+    assert "DROP INDEX IF EXISTS public.app_announcement_one_active_uidx" in code
+    for statement in re.findall(r"(?is)\b(?:alter\s+table|update)\s+(?:only\s+)?([\w.]+)", code):
+        assert statement == "public.app_announcement", statement
+    assert "position = 0" in code  # la numérotation ne touche que les pubs jamais ordonnées
+
+
 def test_inactive_by_default_shows_nothing(api):
     app, engine, users = api
     code, created = _request(
@@ -178,7 +199,7 @@ def test_inactive_by_default_shows_nothing(api):
         headers=_token(users["lea"]),
     )
     assert show_code == 200, show
-    assert show == {"show": False, "reason": "inactive", "announcement": None}
+    assert show == {"show": False, "reason": "inactive", "announcement": None, "announcements": []}
     assert _views(engine) == []
 
 
@@ -304,7 +325,7 @@ def test_union_and_all_targets(api):
     assert commercial_write == 403, commercial_body
 
 
-def test_only_one_active_and_stats(api):
+def test_several_active_ads_form_an_ordered_carousel_and_stats(api):
     app, engine, users = api
     first_code, first = _request(
         app, "POST", "/api/opening-announcements",
@@ -317,18 +338,35 @@ def test_only_one_active_and_stats(api):
         _token(users["ada"]),
     )
     assert first_code == 200 and second_code == 200
+    assert (first["position"], second["position"]) == (1, 2)
     with Session(engine) as session:
         rows = session.exec(select(AppAnnouncement).order_by(AppAnnouncement.id)).all()
         assert [(row.title, row.is_active) for row in rows] == [
-            ("Première", False),
+            ("Première", True),
             ("Deuxième", True),
         ]
     shown = _request(app, "GET", "/api/opening-announcements/today", headers=_token(users["lea"]))
-    assert shown[1]["announcement"]["title"] == "Deuxième"
+    body = shown[1]
+    assert [item["title"] for item in body["announcements"]] == ["Première", "Deuxième"]
+    # compatibilité : un ancien client ne lit que `announcement`, la première pub
+    assert body["announcement"]["title"] == "Première"
 
+    # chaque pub réellement affichée enregistre une vue, la croix ferme la pub en cours
+    for ad in (first, second):
+        code, seen_body = _request(
+            app, "POST", "/api/opening-announcements/today/seen",
+            {"announcement_id": ad["id"], "channel": "mobile"},
+            _token(users["lea"]),
+        )
+        assert code == 200 and seen_body["dismissed"] is False
+    _request(
+        app, "POST", "/api/opening-announcements/today/seen",
+        {"announcement_id": second["id"], "channel": "mobile"},
+        _token(users["lea"]),
+    )  # idempotent
     _request(
         app, "POST", "/api/opening-announcements/today/dismiss",
-        {"announcement_id": second["id"], "channel": "web"},
+        {"announcement_id": second["id"], "channel": "mobile"},
         _token(users["lea"]),
     )
     _request(
@@ -336,12 +374,18 @@ def test_only_one_active_and_stats(api):
         {"announcement_id": second["id"], "channel": "web"},
         _token(users["bob"]),
     )
+    first_stats = _request(
+        app, "GET", f"/api/opening-announcements/{first['id']}/stats",
+        headers=_token(users["ada"]),
+    )[1]
+    assert first_stats["views"] == 1
+    assert first_stats["rows"][0]["dismissed"] is False
     stats_code, stats = _request(
         app, "GET", f"/api/opening-announcements/{second['id']}/stats",
         headers=_token(users["ada"]),
     )
     assert stats_code == 200, stats
-    assert stats["views"] == 1
+    assert stats["views"] == 2  # Léa (affichée) et Bob (a cliqué donc vu)
     assert stats["cta_clicks"] == 1
     by_user = {row["username"]: row for row in stats["rows"]}
     assert by_user["lea"]["dismissed"] is True
@@ -349,7 +393,78 @@ def test_only_one_active_and_stats(api):
     assert by_user["bob"]["cta_clicked"] is True
     assert by_user["bob"]["dismissed"] is False
     assert by_user["bob"]["role"] == "COMMERCIAL"
-    assert first["id"] != second["id"]
+
+
+def test_carousel_order_move_and_audience(api):
+    app, engine, users = api
+    ada = _token(users["ada"])
+    ids = {}
+    for title, audience in (("A", "all"), ("B", "union"), ("C", "all"), ("Z", "all")):
+        code, created = _request(
+            app, "POST", "/api/opening-announcements",
+            _payload(title=title, audience=audience, is_active=(title != "Z")),
+            ada,
+        )
+        assert code == 200, created
+        ids[title] = created["id"]
+
+    def titles(user):
+        return [
+            item["title"]
+            for item in _request(app, "GET", "/api/opening-announcements/today", headers=_token(users[user]))[1]["announcements"]
+        ]
+
+    assert titles("lea") == ["A", "C"]            # B cible l'équipe, Z est inactive
+    assert titles("bob") == ["A", "B", "C"]
+
+    code, listing = _request(app, "POST", f"/api/opening-announcements/{ids['C']}/move", {"direction": "up"}, ada)
+    assert code == 200, listing
+    assert [item["title"] for item in listing["items"]] == ["A", "C", "B", "Z"]
+    assert [item["position"] for item in listing["items"]] == [1, 2, 3, 4]
+    assert titles("bob") == ["A", "C", "B"]
+    _request(app, "POST", f"/api/opening-announcements/{ids['A']}/move", {"direction": "up"}, ada)  # déjà premier
+    _request(app, "POST", f"/api/opening-announcements/{ids['Z']}/move", {"direction": "down"}, ada)  # déjà dernier
+    assert titles("bob") == ["A", "C", "B"]
+
+    # position explicite : prend la tête ; mise à jour sans position : on la garde
+    code, updated = _request(
+        app, "PUT", f"/api/opening-announcements/{ids['B']}",
+        _payload(title="B", audience="union", position=0), ada,
+    )
+    assert code == 200 and updated["position"] == 0
+    assert titles("bob") == ["B", "A", "C"]
+    code, kept = _request(
+        app, "PUT", f"/api/opening-announcements/{ids['B']}",
+        _payload(title="B bis", audience="union"), ada,
+    )
+    assert kept["position"] == 0
+
+    assert _request(app, "POST", f"/api/opening-announcements/{ids['A']}/move", {"direction": "sideways"}, ada)[0] == 400
+    assert _request(app, "POST", "/api/opening-announcements/999/move", {"direction": "up"}, ada)[0] == 404
+    assert _request(app, "POST", f"/api/opening-announcements/{ids['A']}/move", {"direction": "up"}, _token(users["bob"]))[0] == 403
+    assert _request(app, "POST", "/api/opening-announcements", _payload(position=-1), ada)[0] == 400
+    assert _request(app, "POST", "/api/opening-announcements", _payload(position="abc"), ada)[0] == 400
+
+
+def test_carousel_is_capped_and_empty_audience_is_reported(api):
+    app, engine, users = api
+    ada = _token(users["ada"])
+    for index in range(12):
+        _request(app, "POST", "/api/opening-announcements", _payload(title=f"P{index}", audience="all"), ada)
+    body = _request(app, "GET", "/api/opening-announcements/today", headers=_token(users["lea"]))[1]
+    assert len(body["announcements"]) == 10
+    assert body["announcements"][0]["title"] == "P0"
+
+    other = _request(app, "GET", "/api/opening-announcements/today", headers=_token(users["ada"]))[1]
+    assert other["show"] is True
+    # une pub réservée aux adhérents seulement : l'équipe n'a rien
+    with Session(engine) as session:
+        for row in session.exec(select(AppAnnouncement)).all():
+            row.audience = "adherents"
+            session.add(row)
+        session.commit()
+    nothing = _request(app, "GET", "/api/opening-announcements/today", headers=_token(users["bob"]))[1]
+    assert nothing == {"show": False, "reason": "audience", "announcement": None, "announcements": []}
 
 
 def test_missing_tables_hide_the_ad(api):
@@ -362,7 +477,7 @@ def test_missing_tables_hide_the_ad(api):
         headers=_token(users["lea"]),
     )
     assert code == 200, body
-    assert body == {"show": False, "reason": "unavailable", "announcement": None}
+    assert body == {"show": False, "reason": "unavailable", "announcement": None, "announcements": []}
     listed, listing = _request(
         app, "GET", "/api/opening-announcements",
         headers=_token(users["ada"]),

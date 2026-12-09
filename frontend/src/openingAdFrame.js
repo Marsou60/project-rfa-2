@@ -11,13 +11,15 @@ export function openingAdFrame(input) {
   const cardHeight = Math.min(input.viewportHeight, wide ? Math.min(input.viewportHeight, 900) : input.viewportHeight)
   const topBar = TOP_CONTENT + insetTop
   const cta = input.hasCta === false ? insetBottom : CTA_BUTTON + CTA_GAP + insetBottom
+  // Place prise sous la pub par la barre de points du carrousel.
+  const reserve = Math.max(0, input.bottomReserve ?? 0)
   const hasImage = input.hasImage !== false
   // Sans image : pas d'emplacement vide, le texte prend toute la place libre.
   const textMax = hasImage
     ? Math.max(104, Math.min(160, Math.round(cardHeight * 0.18)))
-    : Math.max(104, cardHeight - topBar - cta)
+    : Math.max(104, cardHeight - topBar - cta - reserve)
   const slotWidth = cardWidth
-  const slotHeight = hasImage ? Math.max(96, cardHeight - topBar - cta - textMax) : 0
+  const slotHeight = hasImage ? Math.max(96, cardHeight - topBar - cta - reserve - textMax) : 0
   const safeImageWidth = Math.max(1, input.imageWidth)
   const safeImageHeight = Math.max(1, input.imageHeight)
   const scale = Math.min(slotWidth / safeImageWidth, slotHeight / safeImageHeight)

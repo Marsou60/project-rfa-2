@@ -107,12 +107,16 @@ export type OpeningAdPayload = {
   cta_label?: string | null;
   cta_url?: string | null;
   countdown_seconds?: number;
+  position?: number;
 };
 
 export async function getOpeningAdToday(): Promise<{
   show: boolean;
   reason?: string | null;
+  /** Première pub : seul champ lu par les anciennes versions. */
   announcement: OpeningAdPayload | null;
+  /** Toutes les pubs actives de la personne, dans l'ordre du carrousel. */
+  announcements?: OpeningAdPayload[];
 }> {
   const { data } = await api.get('/opening-announcements/today');
   return data;
@@ -124,6 +128,25 @@ export async function dismissOpeningAd(announcementId: number) {
     channel: 'mobile',
   });
   return data;
+}
+
+export async function seenOpeningAd(announcementId: number) {
+  const { data } = await api.post('/opening-announcements/today/seen', {
+    announcement_id: announcementId,
+    channel: 'mobile',
+  });
+  return data;
+}
+
+export async function moveOpeningAd(
+  id: number,
+  direction: 'up' | 'down',
+): Promise<{ schema_ready: boolean; items: OpeningAdAdmin[] }> {
+  const { data } = await api.post(`/opening-announcements/${id}/move`, { direction });
+  return {
+    schema_ready: data?.schema_ready !== false,
+    items: (data?.items || []) as OpeningAdAdmin[],
+  };
 }
 
 export async function clickOpeningAdCta(announcementId: number) {

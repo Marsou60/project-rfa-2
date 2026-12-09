@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Eye, Loader2, Megaphone, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, Loader2, Megaphone, Trash2, Upload } from 'lucide-react'
 import {
   createOpeningAd,
   deleteOpeningAd,
   getImageUrl,
   getOpeningAdStats,
   listOpeningAds,
+  moveOpeningAd,
   updateOpeningAd,
   uploadOpeningImage,
 } from '../api/client'
@@ -27,6 +28,7 @@ const emptyForm = {
   countdown_seconds: 5,
   audience: 'adherents',
   is_active: false,
+  position: '',
 }
 
 function roleLabel(role) {
@@ -46,6 +48,7 @@ function toPayload(form) {
     countdown_seconds: Number(form.countdown_seconds) || 5,
     audience: form.audience,
     is_active: !!form.is_active,
+    position: form.position === '' || form.position == null ? null : Number(form.position),
   }
 }
 
@@ -89,6 +92,7 @@ export default function OpeningAdPage() {
       countdown_seconds: item.countdown_seconds || 5,
       audience: item.audience || 'adherents',
       is_active: !!item.is_active,
+      position: item.position ?? '',
     })
     getOpeningAdStats(item.id).then(setStats).catch(() => setStats(null))
   }
@@ -140,6 +144,19 @@ export default function OpeningAdPage() {
     }
   }
 
+  async function onMove(item, direction) {
+    setError('')
+    try {
+      const data = await moveOpeningAd(item.id, direction)
+      const next = data.items || []
+      setItems(next)
+      const moved = next.find((entry) => entry.id === editingId)
+      if (moved) setForm((current) => ({ ...current, position: moved.position ?? '' }))
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Changement d’ordre impossible')
+    }
+  }
+
   async function onDelete() {
     if (!editingId) return
     if (!window.confirm('Supprimer cette pub et ses statistiques ?')) return
@@ -172,7 +189,8 @@ export default function OpeningAdPage() {
           <p className="text-white/70 mt-1 max-w-2xl">
             Interstitiel plein écran à chaque ouverture de l'application.
             La navigation entre les écrans ne la réaffiche pas.
-            Tant que la pub est inactive, personne ne la voit.
+            Plusieurs pubs actives forment un carrousel, dans l'ordre ci-dessous.
+            Une pub inactive n'est vue par personne.
           </p>
         </div>
         <button
@@ -205,18 +223,44 @@ export default function OpeningAdPage() {
           ) : (
             <>
               {items.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {items.map((item) => (
-                    <button
+                <ol className="space-y-2" aria-label="Ordre du carrousel">
+                  {items.map((item, index) => (
+                    <li
                       key={item.id}
-                      type="button"
-                      onClick={() => fill(item)}
-                      className={`rounded-full px-3 py-1 text-sm ${editingId === item.id ? 'bg-orange-500 text-black font-bold' : 'bg-white/10 text-white'}`}
+                      className={`flex items-center gap-2 rounded-2xl px-3 py-2 ${editingId === item.id ? 'bg-orange-500/25 ring-1 ring-orange-400' : 'bg-white/10'}`}
                     >
-                      {item.is_active ? 'Active · ' : ''}{item.title}
-                    </button>
+                      <span className="w-6 shrink-0 text-center text-sm font-black text-orange-300">{index + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => fill(item)}
+                        className="min-w-0 flex-1 truncate text-left text-sm text-white"
+                      >
+                        <span className={item.is_active ? 'font-bold text-emerald-300' : 'text-white/50'}>
+                          {item.is_active ? 'Active · ' : 'Inactive · '}
+                        </span>
+                        {item.title}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMove(item, 'up')}
+                        disabled={index === 0}
+                        aria-label={`Monter ${item.title}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMove(item, 'down')}
+                        disabled={index === items.length - 1}
+                        aria-label={`Descendre ${item.title}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </button>
+                    </li>
                   ))}
-                </div>
+                </ol>
               )}
 
               <label className="block text-sm text-white/80">
@@ -332,6 +376,22 @@ export default function OpeningAdPage() {
                 </label>
               </div>
 
+              <label className="block text-sm text-white/80">
+                Ordre dans le carrousel
+                <input
+                  type="number"
+                  min={0}
+                  max={9999}
+                  className="glass-input mt-1 w-full px-3 py-2 rounded-xl"
+                  value={form.position}
+                  onChange={(event) => setForm({ ...form, position: event.target.value })}
+                  placeholder="Vide : à la fin"
+                />
+                <span className="mt-1 block text-xs text-white/55">
+                  Le plus petit nombre passe en premier. À égalité, la plus ancienne d'abord. Les flèches de la liste réordonnent aussi.
+                </span>
+              </label>
+
               <label className="flex items-start gap-3 rounded-2xl border border-white/15 bg-black/20 px-4 py-3">
                 <input
                   type="checkbox"
@@ -345,7 +405,7 @@ export default function OpeningAdPage() {
                   </span>
                   <span className="block text-sm text-white/65">
                     {form.is_active
-                      ? 'Elle s’affiche à chaque ouverture de l’application pour les personnes de la cible.'
+                      ? 'Elle s’affiche à chaque ouverture de l’application pour les personnes de la cible, avec les autres pubs actives (carrousel).'
                       : 'Personne ne la voit.'}
                   </span>
                 </span>
@@ -374,13 +434,13 @@ export default function OpeningAdPage() {
 
         <section className="glass-card p-5">
           <h2 className="text-lg font-bold text-white mb-1">Vues</h2>
-          <p className="text-sm text-white/60 mb-4">Qui a fermé la pub, et qui a cliqué le bouton.</p>
+          <p className="text-sm text-white/60 mb-4">Qui a vu la pub (affichée à l’écran), qui l’a fermée, et qui a cliqué le bouton.</p>
           {!editingId || !stats ? (
             <p className="text-white/60">Enregistrez la pub pour suivre les vues.</p>
           ) : (
             <>
               <div className="mb-4 flex gap-4 text-white">
-                <div><span className="text-2xl font-black">{stats.views}</span><div className="text-xs text-white/60">fermetures</div></div>
+                <div><span className="text-2xl font-black">{stats.views}</span><div className="text-xs text-white/60">vues</div></div>
                 <div><span className="text-2xl font-black">{stats.cta_clicks}</span><div className="text-xs text-white/60">clics bouton</div></div>
               </div>
               {stats.rows?.length ? (

@@ -61,3 +61,14 @@ test('l’onglet Compte réserve l’entrée aux administrateurs', () => {
   assert.match(source, /isAdmin \? \([\s\S]*Pub d'ouverture/);
   assert.doesNotMatch(source, /Alert\.alert|window\.confirm/);
 });
+
+test('l’ordre du carrousel : vide pour une pub neuve, repris et envoyé tel quel', () => {
+  assert.equal(openingAdPayload(emptyOpeningAdForm()).position, null);
+  const form = formFromOpeningAd({ title: 'A', position: 3 });
+  assert.equal(form.position, '3');
+  assert.equal(openingAdPayload(form).position, 3);
+  assert.equal(openingAdPayload({ ...form, position: '0' }).position, 0);
+  assert.equal(openingAdPayload({ ...form, position: 'abc' }).position, null);
+  assert.equal(openingAdPayload({ ...form, position: '-2' }).position, null);
+  assert.equal(openingAdPayload({ ...form, position: '2.5' }).position, null);
+});

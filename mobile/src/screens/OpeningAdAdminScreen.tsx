@@ -20,6 +20,7 @@ import {
   getOpeningAdStats,
   listOpeningAds,
   mediaUrl,
+  moveOpeningAd,
   updateOpeningAd,
   uploadOpeningImage,
 } from '../api/client';
@@ -146,6 +147,18 @@ export function OpeningAdAdminScreen() {
     }
   };
 
+  const onMove = async (item: OpeningAdAdmin, direction: 'up' | 'down') => {
+    setError('');
+    try {
+      const data = await moveOpeningAd(item.id, direction);
+      setItems(data.items);
+      const moved = data.items.find((entry) => entry.id === editingId);
+      if (moved) setForm((current) => ({ ...current, position: String(moved.position ?? '') }));
+    } catch (err) {
+      setError(detail(err, 'Changement d’ordre impossible.'));
+    }
+  };
+
   const onDelete = async () => {
     if (!editingId) return;
     setError('');
@@ -188,17 +201,38 @@ export function OpeningAdAdminScreen() {
               <Text style={styles.secondaryText}>Nouvelle pub</Text>
             </Pressable>
 
-            {items.map((item) => (
-              <Pressable
-                key={item.id}
-                style={[styles.chip, editingId === item.id && styles.chipOn]}
-                onPress={() => fill(item)}
-                accessibilityRole="button"
-              >
-                <Text style={styles.chipText}>
-                  {item.is_active ? 'Active · ' : ''}{item.title}
-                </Text>
-              </Pressable>
+            {items.length > 1 ? (
+              <Text style={styles.hint}>
+                Pubs actives = carrousel à l’ouverture, dans l’ordre ci-dessous. Utilisez ↑ ↓ pour réordonner.
+              </Text>
+            ) : null}
+            {items.map((item, index) => (
+              <View key={item.id} style={[styles.chip, styles.chipRow, editingId === item.id && styles.chipOn]}>
+                <Text style={styles.rank}>{index + 1}</Text>
+                <Pressable style={styles.chipMain} onPress={() => fill(item)} accessibilityRole="button">
+                  <Text style={styles.chipText} numberOfLines={1}>
+                    {item.is_active ? 'Active · ' : 'Inactive · '}{item.title}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.move, index === 0 && styles.moveOff]}
+                  onPress={() => onMove(item, 'up')}
+                  disabled={index === 0}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Monter ${item.title}`}
+                >
+                  <Text style={styles.moveText}>↑</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.move, index === items.length - 1 && styles.moveOff]}
+                  onPress={() => onMove(item, 'down')}
+                  disabled={index === items.length - 1}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Descendre ${item.title}`}
+                >
+                  <Text style={styles.moveText}>↓</Text>
+                </Pressable>
+              </View>
             ))}
 
             <Field label="Titre">
@@ -300,6 +334,19 @@ export function OpeningAdAdminScreen() {
               />
             </Field>
 
+            <Field label="Ordre dans le carrousel">
+              <TextInput
+                style={styles.input}
+                value={form.position}
+                onChangeText={(position) => setForm({ ...form, position: position.replace(/[^0-9]/g, '') })}
+                keyboardType="number-pad"
+                placeholder="Vide : à la fin"
+                placeholderTextColor={colors.muted2}
+                maxLength={4}
+              />
+            </Field>
+            <Text style={styles.hint}>Le plus petit nombre passe en premier. À égalité, la plus ancienne d’abord.</Text>
+
             <Pressable
               style={styles.active}
               onPress={() => setForm({ ...form, is_active: !form.is_active })}
@@ -309,7 +356,7 @@ export function OpeningAdAdminScreen() {
               <Text style={styles.activeTitle}>{form.is_active ? 'Active' : 'Inactive'}</Text>
               <Text style={styles.hint}>
                 {form.is_active
-                  ? 'Elle s’affiche à chaque ouverture de l’application pour les personnes de la cible.'
+                  ? 'Elle s’affiche à chaque ouverture de l’application pour les personnes de la cible, avec les autres pubs actives (carrousel).'
                   : 'Personne ne la voit.'}
               </Text>
             </Pressable>
@@ -327,11 +374,11 @@ export function OpeningAdAdminScreen() {
             ) : null}
 
             <Text style={styles.statsTitle}>Vues</Text>
-            <Text style={styles.hint}>Qui a fermé la pub, et qui a cliqué le bouton.</Text>
+            <Text style={styles.hint}>Qui a vu la pub (affichée à l’écran), qui l’a fermée, et qui a cliqué le bouton.</Text>
             {editingId && stats ? (
               <>
                 <View style={styles.counts}>
-                  <Count value={stats.views} label="fermetures" />
+                  <Count value={stats.views} label="vues" />
                   <Count value={stats.cta_clicks} label="clics bouton" />
                 </View>
                 {stats.rows.length === 0 ? <Text style={styles.hint}>Aucune vue pour le moment.</Text> : stats.rows.map((row) => (
@@ -353,7 +400,7 @@ export function OpeningAdAdminScreen() {
 
       {preview ? (
         <OpeningAd
-          ad={{ ...previewAd, id: editingId || 0 }}
+          ad={{ ...previewAd, position: previewAd.position ?? undefined, id: editingId || 0 }}
           preview
           onDismiss={async () => setPreview(false)}
           onCta={async () => {}}
@@ -423,6 +470,19 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: colors.orange, borderColor: colors.orange },
   chipText: { color: colors.white, fontWeight: '700' },
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  chipMain: { flex: 1, minHeight: 36, justifyContent: 'center' },
+  rank: { color: colors.white, fontWeight: '900', width: 18, textAlign: 'center' },
+  move: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moveOff: { opacity: 0.3 },
+  moveText: { color: colors.white, fontSize: 18, fontWeight: '800' },
   audience: { gap: 8 },
   audienceBtn: {
     borderRadius: 12,
