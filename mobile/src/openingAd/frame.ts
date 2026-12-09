@@ -6,6 +6,8 @@ export type OpeningAdFrameInput = {
   imageWidth: number;
   imageHeight: number;
   hasCta?: boolean;
+  /** Faux quand l'image manque ou ne charge pas : pas d'emplacement vide. */
+  hasImage?: boolean;
 };
 
 export type OpeningAdFrame = {
@@ -33,9 +35,12 @@ export function openingAdFrame(input: OpeningAdFrameInput): OpeningAdFrame {
   const cardHeight = Math.min(input.viewportHeight, wide ? Math.min(input.viewportHeight, 900) : input.viewportHeight);
   const topBar = TOP_CONTENT + insetTop;
   const cta = input.hasCta === false ? insetBottom : CTA_BUTTON + CTA_GAP + insetBottom;
-  const textMax = Math.max(104, Math.min(160, Math.round(cardHeight * 0.18)));
+  const hasImage = input.hasImage !== false;
+  const textMax = hasImage
+    ? Math.max(104, Math.min(160, Math.round(cardHeight * 0.18)))
+    : Math.max(104, cardHeight - topBar - cta);
   const slotWidth = cardWidth;
-  const slotHeight = Math.max(96, cardHeight - topBar - cta - textMax);
+  const slotHeight = hasImage ? Math.max(96, cardHeight - topBar - cta - textMax) : 0;
   const safeImageWidth = Math.max(1, input.imageWidth);
   const safeImageHeight = Math.max(1, input.imageHeight);
   const scale = Math.min(slotWidth / safeImageWidth, slotHeight / safeImageHeight);
@@ -44,8 +49,8 @@ export function openingAdFrame(input: OpeningAdFrameInput): OpeningAdFrame {
     cardHeight,
     slotWidth,
     slotHeight,
-    imageWidth: Math.floor(safeImageWidth * scale),
-    imageHeight: Math.floor(safeImageHeight * scale),
+    imageWidth: hasImage ? Math.floor(safeImageWidth * scale) : 0,
+    imageHeight: hasImage ? Math.floor(safeImageHeight * scale) : 0,
     textMax,
     topBar,
     cta,

@@ -40,3 +40,14 @@ test('les safe areas réduisent l’image sans faire sortir la croix ni le bouto
   assert.ok(used <= frame.cardHeight + 1);
   assert.ok(frame.imageWidth <= 390);
 });
+
+test('sans image, aucun emplacement vide : le texte prend la place', () => {
+  for (const [viewportWidth, viewportHeight] of VIEWPORTS) {
+    const frame = openingAdFrame({ viewportWidth, viewportHeight, ...POSTER, hasCta: true, hasImage: false });
+    assert.equal(frame.slotHeight, 0);
+    assert.equal(frame.imageWidth, 0);
+    assert.equal(frame.imageHeight, 0);
+    assert.ok(frame.topBar + frame.textMax + frame.cta <= frame.cardHeight + 1);
+    assert.ok(frame.textMax > 104);
+  }
+});
