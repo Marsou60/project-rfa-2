@@ -808,8 +808,15 @@ export const getImageUrl = (path) => {
   if (!path) return null
   if (path.startsWith('http')) return path
   if (path.startsWith('/api')) {
-    const isTauri = window.__TAURI__ !== undefined
-    return isTauri ? `http://localhost:8001${path}` : path
+    if (isTauri) return `http://localhost:8001${path}`
+    // En production Vercel, /api n'est pas relayé vers Railway : on préfixe
+    // l'origine du backend quand VITE_API_URL est défini. En dev, le proxy Vite
+    // sert /api, donc on garde le chemin relatif.
+    const apiBase = getApiBaseUrl()
+    if (/^https?:\/\//.test(apiBase)) {
+      return `${apiBase.replace(/\/api\/?$/, '')}${path}`
+    }
+    return path
   }
   return path
 }
