@@ -13,6 +13,7 @@
 !frontend/tsconfig*.json
 !frontend/src-tauri/tauri.conf.json
 !backend/contracts/*.json
+!backend/docs/partner_notes_openapi.json
 
 # ── Python ───────────────────────────────────────────────────
 __pycache__/

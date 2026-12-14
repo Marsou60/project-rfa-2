@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware  # gardé pour compatibilité
 from app.api import router
 from app.api_adherent import router as adherent_router
+from app.api_partners import router as partners_router, uploads_router as partner_uploads_router
 from app.database import init_db
 from app.services.seed import seed_base_standard, ensure_adherent_2026_contract
 
@@ -168,6 +169,8 @@ app.add_middleware(DynamicCORSMiddleware)
 
 app.include_router(router, prefix="/api", tags=["api"])
 app.include_router(adherent_router, prefix="/api", tags=["adherent"])
+app.include_router(partners_router, prefix="/api")
+app.include_router(partner_uploads_router, prefix="/api")
 
 
 @app.get("/")
