@@ -43,6 +43,7 @@ AVATARS_DIR        = os.path.join(_UPLOAD_BASE, "avatars")
 LOGOS_DIR          = os.path.join(_UPLOAD_BASE, "logos")
 SUPPLIER_LOGOS_DIR = os.path.join(_UPLOAD_BASE, "supplier_logos")
 OPENING_DIR        = os.path.join(_UPLOAD_BASE, "opening")
+PARTNER_NOTES_DIR  = os.path.join(_UPLOAD_BASE, "partner_notes")
 
 # Plafond volontaire, très en dessous du max_connections Supabase (60).
 # 4 + 3 = 7 connexions pour le process unique lancé par Railway.
@@ -316,7 +317,7 @@ def seed_dev_test_user():
 def init_db():
     """Crée les tables si elles n'existent pas et execute les migrations."""
     # Créer les dossiers uploads si nécessaire
-    for d in [UPLOADS_DIR, AVATARS_DIR, LOGOS_DIR, SUPPLIER_LOGOS_DIR, OPENING_DIR]:
+    for d in [UPLOADS_DIR, AVATARS_DIR, LOGOS_DIR, SUPPLIER_LOGOS_DIR, OPENING_DIR, PARTNER_NOTES_DIR]:
         try:
             os.makedirs(d, exist_ok=True)
         except Exception:

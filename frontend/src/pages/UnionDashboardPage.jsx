@@ -24,6 +24,7 @@ import {
   ExternalLink,
   ShieldAlert,
 } from 'lucide-react'
+import PartnerFollowUps from '../components/PartnerFollowUps'
 import {
   acknowledgeEnterpriseWatchAlert,
   getEnterpriseWatchAlerts,
@@ -819,6 +820,10 @@ export default function UnionDashboardPage({ currentImportId, isCommercial = fal
               </button>
             )}
           </div>
+        )}
+
+        {active === 'alertes' && (
+          <PartnerFollowUps onOpen={() => onNavigate?.('partners')} />
         )}
 
         {active === 'alertes' && !data?.available && (

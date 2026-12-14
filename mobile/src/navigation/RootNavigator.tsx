@@ -29,6 +29,7 @@ import { AdherentRfaScreen } from '../screens/AdherentRfaScreen';
 import { MonUnionScreen } from '../screens/MonUnionScreen';
 import { SliceDetailScreen } from '../screens/SliceDetailScreen';
 import { MapScreen } from '../screens/MapScreen';
+import { PartnersScreen } from '../screens/PartnersScreen';
 import { mapDemoEnabled } from '../map/demoMode';
 import { AppArea, locationFromNav } from './appLocation';
 import { applyNavLocation } from './applyNavLocation';
@@ -312,6 +313,11 @@ function UnionStack() {
           title: route?.params?.title || 'Plateforme',
           ...detailScreenOptions,
         })}
+      />
+      <Stack.Screen
+        name="Partenaires"
+        component={PartnersScreen}
+        options={{ headerShown: false }}
       />
     </Stack.Navigator>
   );

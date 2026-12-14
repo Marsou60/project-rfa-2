@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Loader2, Sparkles } from 'lucide-react'
 import { addClientNote, getClientNotes, nathalieGetClientDetail, polishClientNote, uploadClientDocument } from '../api/client'
+import PartnerNotesOnAdherent from './PartnerNotesOnAdherent'
 
 const DOCS = [
   { kind: 'rib', label: 'RIB', missing: 'RIB' },
@@ -296,6 +297,7 @@ export default function ClientFichePanel({ codeUnion, tone = 'light', showIdenti
         })}
         {!loading && notes.length === 0 ? <li className={`text-sm ${muted}`}>Aucune note pour l'instant.</li> : null}
       </ul>
+      <PartnerNotesOnAdherent codeUnion={codeUnion} dark={dark} />
     </section>
   )
 }

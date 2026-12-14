@@ -20,6 +20,7 @@ import {
   RefreshCw,
   Archive,
   Database,
+  Handshake,
 } from 'lucide-react'
 import UploadPage from './pages/UploadPage'
 import ClientsPage from './pages/ClientsPage'
@@ -43,6 +44,7 @@ import NathaliePage from './pages/NathaliePage'
 import PaulPage from './pages/PaulPage'
 import ImpayesPage from './pages/ImpayesPage'
 import EliteGroupePage from './pages/EliteGroupePage'
+import PartnersPage from './pages/PartnersPage'
 import PureDataMonthlyImportPage from './pages/PureDataMonthlyImportPage'
 import ErrorBoundary from './components/ErrorBoundary'
 import { AppUpdaterEffect } from './components/AppUpdater'
@@ -52,6 +54,7 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { SupplierFilterProvider, useSupplierFilter } from './context/SupplierFilterContext'
 import { SUPPLIER_KEYS, SUPPLIER_LABELS } from './constants/suppliers'
 import { getSetting, getImageUrl, getRfaSheetsCurrent } from './api/client'
+import { getPartnerNotesAccess } from './api/partners'
 
 function AppContent() {
   const { user, loading, logout, isAdmin, isCommercial, isAdherent, isAuthenticated } = useAuth()
@@ -71,6 +74,19 @@ function AppContent() {
   const [companyLogo, setCompanyLogo] = useState(null)
   const [openMenu, setOpenMenu] = useState(null)
   const [openSupplierFilter, setOpenSupplierFilter] = useState(false)
+  const [partnerNotesAllowed, setPartnerNotesAllowed] = useState(false)
+
+  useEffect(() => {
+    if (!user) {
+      setPartnerNotesAllowed(false)
+      return undefined
+    }
+    let cancel = false
+    getPartnerNotesAccess()
+      .then(() => { if (!cancel) setPartnerNotesAllowed(true) })
+      .catch(() => { if (!cancel) setPartnerNotesAllowed(false) })
+    return () => { cancel = true }
+  }, [user])
 
   useEffect(() => {
     const savedImportId = localStorage.getItem('currentImportId')
@@ -667,6 +683,15 @@ function AppContent() {
                 )
               )}
 
+              {partnerNotesAllowed && (
+                <NavButton
+                  active={effectivePage === 'partners'}
+                  onClick={() => { setCurrentPage('partners'); setOpenMenu(null) }}
+                  icon={<Handshake className="w-4 h-4" />}
+                  label="Partenaires"
+                />
+              )}
+
               {/* User Profile */}
               <div className="flex items-center gap-3 pl-2">
                 <AvatarDisplay
@@ -718,6 +743,9 @@ function AppContent() {
         )}
         {effectivePage === 'nathalie' && (isAdmin || isCommercial) && (
           <NathaliePage />
+        )}
+        {effectivePage === 'partners' && partnerNotesAllowed && (
+          <PartnersPage />
         )}
         {effectivePage === 'impayes' && (isAdmin || isCommercial) && (
           <ImpayesPage canWrite={isAdmin || isCommercial} />

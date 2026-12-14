@@ -19,6 +19,7 @@ import {
   polishClientNote,
   uploadClientDocument,
 } from '../api/fiches';
+import { PartnerNotesOnAdherent } from './PartnerNotesOnAdherent';
 import { Icon } from './Icon';
 import { colors, spacing } from '../theme';
 
@@ -261,6 +262,7 @@ export function ClientFichePanel({ codeUnion }: { codeUnion: string }) {
         </View>
       ))}
       {!loading && notes.length === 0 ? <Text style={styles.meta}>Aucune note pour l’instant.</Text> : null}
+      <PartnerNotesOnAdherent codeUnion={codeUnion} />
     </View>
   );
 }

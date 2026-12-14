@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,6 +14,7 @@ import { NetworkClientRow } from '../api/consultation';
 import { useNetworkDashboard } from '../api/networkStore';
 import { useAuth } from '../auth/AuthContext';
 import { useSupplierLogos } from '../api/logos';
+import { getPartnerNotesAccess } from '../api/partners';
 import { BrandHero } from '../components/BrandHero';
 import { HeroCaCard } from '../components/HeroCaCard';
 import { Icon } from '../components/Icon';
@@ -136,6 +137,20 @@ export function UnionHomeScreen() {
   }, [alertes, thr]);
 
   const displayName = user?.display_name || user?.username || 'Union';
+  const [partnerNotes, setPartnerNotes] = useState(false);
+  useEffect(() => {
+    let cancel = false;
+    getPartnerNotesAccess()
+      .then(() => {
+        if (!cancel) setPartnerNotes(true);
+      })
+      .catch(() => {
+        if (!cancel) setPartnerNotes(false);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [user?.id]);
 
   return (
     <ScrollView
@@ -158,6 +173,17 @@ export function UnionHomeScreen() {
       </BrandHero>
 
       <View style={styles.body}>
+      {partnerNotes ? (
+        <Pressable
+          style={styles.partnerCard}
+          onPress={() => navigation.navigate('Partenaires')}
+          accessibilityRole="button"
+          accessibilityLabel="Fournisseurs et partenaires"
+        >
+          <Text style={styles.section}>Fournisseurs et partenaires</Text>
+          <Text style={styles.alertDetail}>Notes d'équipe, relances, pièces jointes.</Text>
+        </Pressable>
+      ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {loading && !dash ? <ActivityIndicator color={colors.orange} style={{ marginVertical: 20 }} /> : null}
 
@@ -310,6 +336,14 @@ const styles = StyleSheet.create({
   kpiChipValue: { color: colors.white, fontWeight: '800', fontSize: 15, marginTop: 4 },
   metaLine: { color: colors.muted, fontSize: 13 },
   block: { gap: 8 },
+  partnerCard: {
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.orange,
+    gap: 4,
+  },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   section: {
     color: colors.white,

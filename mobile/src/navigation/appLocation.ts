@@ -13,7 +13,8 @@ export type StackLocation =
   | { name: 'BrandDetail'; marque: string; onglet: BrandOnglet }
   | { name: 'FilteredClients'; kind: string; value: string; fournisseur?: string }
   | { name: 'ClientRfa'; codeUnion?: string; groupeClient?: string; onglet: string }
-  | { name: 'SliceDetail'; fournisseur: string; codeUnion?: string; groupeClient?: string };
+  | { name: 'SliceDetail'; fournisseur: string; codeUnion?: string; groupeClient?: string }
+  | { name: 'Partenaires'; partyKey?: string };
 
 export type AppLocation = {
   area: AppArea;
@@ -173,6 +174,8 @@ export function leafParams(loc: AppLocation): Record<string, string> {
     params.fournisseur = stack.fournisseur;
     params.codeUnion = stack.codeUnion || '';
     params.groupeClient = stack.groupeClient || '';
+  } else if (stack.name === 'Partenaires') {
+    params.partyKey = stack.partyKey || '';
   }
   return params;
 }
@@ -213,6 +216,10 @@ function stackFromRoute(name: string | undefined, params?: Record<string, unknow
       groupeClient: groupeClient || undefined,
       onglet: clientOnglet(params?.initialTab),
     };
+  }
+  if (name === 'Partenaires') {
+    const partyKey = String(params?.partyKey || '').trim();
+    return { name: 'Partenaires', partyKey: partyKey || undefined };
   }
   if (name === 'SliceDetail') {
     const fournisseur = String(params?.fournisseur || '').trim();
@@ -345,6 +352,9 @@ export function build(loc: AppLocation): string {
     path = `/${slug}/fiche/${enc(stack.codeUnion)}/${stack.onglet}`;
   } else if (stack?.name === 'ClientRfa' && stack.groupeClient) {
     path = `/${slug}/groupe/${enc(stack.groupeClient)}/${stack.onglet}`;
+  } else if (stack?.name === 'Partenaires') {
+    path = `/${slug}/partenaires`;
+    if (stack.partyKey) path += `/${enc(stack.partyKey)}`;
   } else if (stack?.name === 'SliceDetail') {
     path = `/${slug}/plateforme/${enc(stack.fournisseur)}`;
     if (stack.codeUnion) path += `/adherent/${enc(stack.codeUnion)}`;
@@ -416,6 +426,8 @@ export function parse(url: string, area: AppArea): AppLocation {
     stack = { name: 'ClientRfa', codeUnion: rest[1], onglet: clientOnglet(rest[2]) };
   } else if (rest[0] === 'groupe' && rest[1]) {
     stack = { name: 'ClientRfa', groupeClient: rest[1], onglet: clientOnglet(rest[2]) };
+  } else if (rest[0] === 'partenaires') {
+    stack = { name: 'Partenaires', partyKey: rest[1] || undefined };
   } else if (rest[0] === 'plateforme' && rest[1]) {
     stack = {
       name: 'SliceDetail',
@@ -455,6 +467,7 @@ export function leafId(loc: AppLocation): string {
   if (stack.name === 'SliceDetail') {
     return `slice:${loc.tab}:${stack.fournisseur}:${stack.codeUnion || ''}:${stack.groupeClient || ''}`;
   }
+  if (stack.name === 'Partenaires') return `partenaires:${loc.tab}:${stack.partyKey || ''}`;
   return `tab:${loc.tab}`;
 }
 

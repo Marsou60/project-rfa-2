@@ -14,6 +14,7 @@ import { getPalierAlerts, NetworkClientRow, PalierAlerts, PalierAlertRow } from 
 import { useNetworkDashboard } from '../api/networkStore';
 import { useAuth } from '../auth/AuthContext';
 import { Icon, IconName } from '../components/Icon';
+import { PartnerFollowUpsBanner } from '../components/PartnerFollowUpsBanner';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { colors, spacing } from '../theme';
 import { fmtDeltaPct, fmtEuro } from '../utils/format';
@@ -299,6 +300,7 @@ export function AlertsScreen() {
             : undefined
         }
       />
+      <PartnerFollowUpsBanner />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {loading && !dash ? <ActivityIndicator color={colors.orange} style={{ marginTop: 24 }} /> : null}
 
